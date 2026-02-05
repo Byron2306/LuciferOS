@@ -1,7 +1,7 @@
 [Unit]
 Description=Dig-One API (docker-compose)
-After=docker.service
-Requires=docker.service
+After=secrets-mount.service docker.service
+Requires=secrets-mount.service docker.service
 
 [Service]
 Type=simple

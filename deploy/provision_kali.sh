@@ -17,6 +17,12 @@ echo "Updating apt and installing prerequisites..."
 apt-get update
 apt-get install -y --no-install-recommends docker.io docker-compose nginx certbot python3-certbot-nginx curl
 
+# Install gocryptfs for encrypted secrets support
+if ! command -v gocryptfs >/dev/null 2>&1; then
+  echo "Installing gocryptfs for encrypted secrets support"
+  apt-get install -y --no-install-recommends gocryptfs || true
+fi
+
 # Start and enable docker
 systemctl enable --now docker
 

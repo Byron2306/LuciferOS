@@ -87,6 +87,50 @@ Production notes & .env
   - `REDIS_PASSWORD`: strong password used for Redis auth (rate-limiter storage).
   - `CLAWDBOT_API_KEY`, `CLAWDBOT_ADMIN_TOKEN`, `CLAWDBOT_UI_TOKEN`: set strong values and rotate periodically.
 
+Secure secrets with encryption
+
+- You can keep the plaintext secrets folder (`./secrets`) on an encrypted mount using `gocryptfs`.
+
+```bash
+# install gocryptfs (OS-dependent; e.g., apt install gocryptfs)
+# initialize the encrypted store (you will be prompted for a password):
+./scripts/setup_encrypted_secrets.sh --init
+
+# mount the store (use --password-env if you prefer non-interactive)
+./scripts/setup_encrypted_secrets.sh --password-env SECRETS_PASSWORD
+
+# after mount, ./secrets will be the plaintext view and will be used by Docker compose
+```
+
+Mount & systemd on a VM
+
+- The repo includes a systemd unit `deploy/secrets-mount.service` which will attempt to run the same helper script on boot using env `SECRETS_PASSWORD` (set in `/etc/environment` or a `/etc/default/` file). After enabling the secret mount the `deploy/dig-one-api.service` is configured to `Require=` that unit so the stack won't start without secrets available.
+
+Local, offline CI without GitHub
+
+- If you don't want to push secrets to GitHub, run the local DIND-based CI helper which builds and runs the stack inside a Docker-in-Docker privileged container:
+
+```bash
+./scripts/ci_dind.sh
+```
+
+- Or use the non-privileged local runner if you're on a host with Docker available:
+
+```bash
+./scripts/ci_local.sh
+```
+
+Local CI/testing (no GitHub)
+
+- To validate the full stack locally (build images, run services, run integration test and a local Trivy scan):
+
+```bash
+# run the local CI runner
+./scripts/ci_local.sh
+```
+
+- This allows you to test CI and security scanning without pushing to GitHub.
+
 - Starting the full, hardened stack (with Redis + nginx + certbot):
 
 ```bash
