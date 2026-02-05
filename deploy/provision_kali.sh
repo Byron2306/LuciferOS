@@ -38,6 +38,32 @@ if [ ! -d "$REPO_DIR" ]; then
   git clone "$(pwd)" "$REPO_DIR" || (mkdir -p "$REPO_DIR" && cp -r . "$REPO_DIR")
 fi
 
+# Optionally initialize an encrypted secrets store and configure systemd
+# If the third argument is '--init-secrets' we will generate a random password,
+# initialize gocryptfs non-interactively, and create /etc/default/dig-one
+INIT_SECRETS_ARG=${3:-}
+if [ "${INIT_SECRETS_ARG}" = "--init-secrets" ]; then
+  echo "Initializing encrypted secrets during provisioning..."
+  # generate a strong random password
+  SECPASS=$(openssl rand -hex 24)
+  # write to /etc/default/dig-one for the secrets-mount.service
+  echo "SECRETS_PASSWORD=${SECPASS}" > /etc/default/dig-one
+  chmod 600 /etc/default/dig-one
+  echo "SECRETS_PASSWORD written to /etc/default/dig-one (root only)"
+
+  # Initialize the encrypted store non-interactively
+  # the helper expects the env var name passed as --password-env
+  export SECRETS_PASSWORD=${SECPASS}
+  $REPO_DIR/scripts/setup_encrypted_secrets.sh --password-env SECRETS_PASSWORD --init || true
+
+  # enable and start the secrets mount service so it will mount at boot
+  if [ -f "$REPO_DIR/deploy/secrets-mount.service" ]; then
+    cp "$REPO_DIR/deploy/secrets-mount.service" /etc/systemd/system/secrets-mount.service
+    systemctl daemon-reload
+    systemctl enable --now secrets-mount.service || true
+  fi
+fi
+
 # Install nginx site
 NGINX_CONF=/etc/nginx/sites-available/dig-one
 NGINX_LINK=/etc/nginx/sites-enabled/dig-one

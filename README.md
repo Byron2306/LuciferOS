@@ -106,6 +106,22 @@ Mount & systemd on a VM
 
 - The repo includes a systemd unit `deploy/secrets-mount.service` which will attempt to run the same helper script on boot using env `SECRETS_PASSWORD` (set in `/etc/environment` or a `/etc/default/` file). After enabling the secret mount the `deploy/dig-one-api.service` is configured to `Require=` that unit so the stack won't start without secrets available.
 
+Automatic secrets initialization during VM provisioning
+
+- When running `deploy/provision_kali.sh` you can ask the provisioner to automatically initialize encrypted secrets and wire them into systemd by passing the `--init-secrets` flag as the third parameter.
+
+```
+# Run provisioning and initialize encrypted secrets:
+sudo ./deploy/provision_kali.sh yourdomain.example you@example.com --init-secrets
+```
+
+- The script will:
+  - generate a random `SECRETS_PASSWORD` and write `/etc/default/dig-one` (mode 600)
+  - call `./scripts/setup_encrypted_secrets.sh --password-env SECRETS_PASSWORD --init` to initialize the encrypted store
+  - enable and start `secrets-mount.service` so the encrypted `./secrets` is mounted before the stack starts
+
+This gives you a fully-automated provisioning flow that ensures secrets are encrypted, mounted at boot, and available to the application securely.
+
 Local, offline CI without GitHub
 
 - If you don't want to push secrets to GitHub, run the local DIND-based CI helper which builds and runs the stack inside a Docker-in-Docker privileged container:
