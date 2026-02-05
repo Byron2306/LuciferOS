@@ -122,6 +122,29 @@ sudo ./deploy/provision_kali.sh yourdomain.example you@example.com --init-secret
 
 This gives you a fully-automated provisioning flow that ensures secrets are encrypted, mounted at boot, and available to the application securely.
 
+Quick setup with a local VM (Vagrant)
+
+- If you don't have a VM yet, you can spin one up locally with Vagrant + VirtualBox (or another provider supported by Vagrant). This will create a Kali-like VM, sync the repo into `/vagrant`, and run the provisioner there.
+
+```bash
+# Start a local Kali VM and run the provisioner (skips Let's Encrypt by default)
+./scripts/init_vm.sh
+
+# To also initialize encrypted secrets during provisioning:
+./scripts/init_vm.sh localhost root@localhost --init-secrets
+```
+
+- The Vagrant VM forwards ports so you can access the services on the host:
+  - API: http://localhost:5000
+  - HTTP (nginx): http://localhost:8080
+  - HTTPS (nginx): https://localhost:8443 (certificate not issued by default in local VM)
+
+- If you want to obtain a real certificate, re-run `deploy/provision_kali.sh` on a host with a public domain (or set DOMAIN/EMAIL and re-run certbot steps).
+
+Notes
+- The Vagrantfile uses `kalilinux/rolling` and provisions by invoking `deploy/provision_kali.sh` with `--skip-cert` by default (useful for local testing). If you want certs in the VM, pass `--skip-cert` off and ensure DNS/public port reachability.
+- Vagrant requires VirtualBox (or another provider) installed locally.
+
 Local, offline CI without GitHub
 
 - If you don't want to push secrets to GitHub, run the local DIND-based CI helper which builds and runs the stack inside a Docker-in-Docker privileged container:

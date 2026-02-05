@@ -82,11 +82,15 @@ if command -v ufw >/dev/null 2>&1; then
   ufw allow 'Nginx Full' || true
 fi
 
-# Obtain Let's Encrypt certificate using certbot (nginx plugin)
-if certbot --nginx -d "$DOMAIN" --agree-tos --non-interactive --email "$EMAIL"; then
-  echo "Certificate obtained for $DOMAIN"
+# Optionally obtain Let's Encrypt certificate using certbot (nginx plugin)
+if [ "${SKIP_CERT:-false}" = "true" ]; then
+  echo "Skipping certificate issuance (SKIP_CERT=true)"
 else
-  echo "Certificate issuance failed; please check domain DNS and ports (80/443) are reachable"
+  if certbot --nginx -d "$DOMAIN" --agree-tos --non-interactive --email "$EMAIL"; then
+    echo "Certificate obtained for $DOMAIN"
+  else
+    echo "Certificate issuance failed; please check domain DNS and ports (80/443) are reachable"
+  fi
 fi
 
 # Copy systemd service to start docker-compose on boot
