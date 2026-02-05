@@ -1,0 +1,127 @@
+<parameter name="content">#!/usr/bin/env python3
+"""
+LuciferOS - Educational Cybersecurity Research API
+Flask application with Tor integration for secure, anonymous research.
+
+⚠️ For Educational Use Only - Authorized Networks Only
+"""
+
+import os
+import logging
+import requests
+from flask import Flask, jsonify, request
+from stem import Signal
+from stem.control import Controller
+
+app = Flask(__name__)
+
+# Configuration
+TOR_PROXY = os.environ.get('TOR_PROXY', 'socks5://tor:9050')
+TOR_CONTROL_PORT = int(os.environ.get('TOR_CONTROL_PORT', 9051))
+
+# Setup logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger('lucifer-api')
+
+
+class TorManager:
+    """Manage Tor circuit operations."""
+    
+    @staticmethod
+    def get_new_identity():
+        """Request new Tor circuit (new identity)."""
+        try:
+            with Controller.from_port(port=TOR_CONTROL_PORT) as controller:
+                controller.authenticate()
+                controller.signal(Signal.NEWNYM)
+                return True, "New Tor identity obtained"
+        except Exception as e:
+            return False, f"Failed to get new identity: {str(e)}"
+    
+    @staticmethod
+    def get_tor_status():
+        """Get Tor service status."""
+        try:
+            with Controller.from_port(port=TOR_CONTROL_PORT) as controller:
+                controller.authenticate()
+                return {
+                    'status': 'active',
+                    'version': controller.get_version(),
+                    'country': controller.get_info('country', 'unknown')
+                }
+        except Exception as e:
+            return {'status': 'inactive', 'error': str(e)}
+
+
+@app.route('/api/status', methods=['GET'])
+def get_status():
+    """Get API and Tor service status."""
+    tor_status = TorManager.get_tor_status()
+    return jsonify({
+        'api_status': 'running',
+        'tor': tor_status,
+        'version': '1.0.0'
+    })
+
+
+@app.route('/api/tor/identity', methods=['POST'])
+def new_identity():
+    """Request new Tor identity."""
+    success, message = TorManager.get_new_identity()
+    return jsonify({
+        'success': success,
+        'message': message
+    })
+
+
+@app.route('/api/request', methods=['POST'])
+def make_request():
+    """
+    Make HTTP request through Tor network.
+    ⚠️ Educational purposes only - ensure authorized usage
+    """
+    data = request.get_json()
+    
+    if not data or 'url' not in data:
+        return jsonify({'error': 'URL parameter required'}), 400
+    
+    url = data['url']
+    method = data.get('method', 'GET')
+    headers = data.get('headers', {})
+    
+    try:
+        proxies = {
+            'http': TOR_PROXY,
+            'https': TOR_PROXY
+        }
+        
+        response = requests.request(
+            method=method,
+            url=url,
+            headers=headers,
+            proxies=proxies,
+            timeout=30
+        )
+        
+        return jsonify({
+            'status_code': response.status_code,
+            'headers': dict(response.headers),
+            'content_length': len(response.content)
+        })
+        
+    except requests.exceptions.RequestException as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/health', methods=['GET'])
+def health_check():
+    """Health check endpoint."""
+    return jsonify({'status': 'healthy'})
+
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=False)
+</parameter>

@@ -1,0 +1,7 @@
+SocksPort 9050
+RunAsDaemon 0
+DataDirectory /var/lib/tor
+
+# Hidden service exposing the Flask app on port 80 as a .onion address
+HiddenServiceDir /var/lib/tor/hidden_service
+HiddenServicePort 80 127.0.0.1:5000

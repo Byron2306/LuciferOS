@@ -1,0 +1,43 @@
+<parameter name="content">version: '3.8'
+
+services:
+  tor:
+    image: linuxserver/tor
+    container_name: lucifer-tor
+    restart: unless-stopped
+    ports:
+      - "9050:9050"
+      - "9051:9051"
+    volumes:
+      - ./tor/torrc:/etc/tor/torrc:ro
+      - tor-data:/var/lib/tor
+      - tor-logs:/var/log/tor
+    networks:
+      - tor-network
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile
+    container_name: lucifer-api
+    restart: unless-stopped
+    depends_on:
+      - tor
+    environment:
+      - TOR_PROXY=socks5://tor:9050
+      - TOR_CONTROL_PORT=9051
+    networks:
+      - tor-network
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  tor-network:
+    driver: bridge
+
+volumes:
+  tor-data: {}
+  tor-logs: {}
+</parameter>

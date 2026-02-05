@@ -1,0 +1,66 @@
+<parameter name="content"># LuciferOS
+
+## Educational Cybersecurity Research Environment
+
+**⚠️ WARNING: For Authorized Educational Use Only**
+
+This project is designed for legitimate cybersecurity education and authorized testing on networks where you have explicit permission to conduct security research.
+
+### Core Features
+- Kali Linux base system with security tools
+- Tor network integration for privacy
+- Container isolation (Docker/LXC)
+- WSL2 remote access capability
+- Comprehensive logging and monitoring
+
+### Legal Compliance
+1. **Authorization Required**: Only use on networks where you have explicit written permission
+2. **Scope Definition**: Clearly define testing scope before any activities
+3. **Documentation**: Maintain detailed logs of all activities
+4. **Responsible Disclosure**: Report vulnerabilities through proper channels
+5. **Educational Purpose**: This is for learning and research, not malicious activities
+
+### Quick Start
+```bash
+# Clone and setup
+git clone https://github.com/your-org/LuciferOS.git
+cd LuciferOS
+
+# Run setup
+chmod +x scripts/setup.sh
+./scripts/setup.sh
+
+# Start services
+./scripts/start.sh
+```
+
+### Project Structure
+```
+LuciferOS/
+├── README.md
+├── TODO.md
+├── config/
+│   ├── tor/torrc
+│   ├── docker/daemon.json
+│   ├── firewall/rules.sh
+│   └── wsl/wsl.conf
+├── scripts/
+│   ├── setup.sh
+│   ├── start.sh
+│   ├── stop.sh
+│   └── monitor.sh
+└── docs/
+    ├── architecture.md
+    └── security.md
+```
+
+### Security Guidelines
+- Always test in isolated environments first
+- Use proper authorization documentation
+- Follow responsible disclosure practices
+- Maintain audit trails
+- Never use for unauthorized access
+
+### License
+MIT License - See LICENSE file for details
+</parameter>

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Clawdbot Chat</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Arial;max-width:900px;margin:24px auto;padding:0 12px}
+    #messages{border:1px solid #ddd;padding:12px;height:60vh;overflow:auto;background:#fafafa}
+    .msg{margin:8px 0}
+    .you{color:#0b63d6}
+    .bot{color:#0b8a4f}
+    textarea{width:100%;height:80px}
+    button{padding:8px 12px;margin-top:8px}
+    .meta{font-size:12px;color:#666}
+  </style>
+</head>
+<body>
+  <h2>Clawdbot Chat UI</h2>
+  <p class="meta">Chat with Dig One AI via the protected bridge. Include your API key below.</p>
+
+  <div id="messages" aria-live="polite"></div>
+
+  <div class="composer">
+    <textarea id="msg" placeholder="Type a message to send to Dig One AI..."></textarea>
+    <div class="controls">
+      <div style="display:flex;align-items:center;gap:8px">
+        <button id="send">Send</button>
+        <button id="clear">Clear</button>
+        <label class="meta">API key:</label>
+        <input id="apikey" value="changeme" />
+      </div>
+      <div style="margin-top:6px;font-size:12px;color:#666">Messages are stored locally in your browser.</div>
+    </div>
+  </div>
+
+  <hr />
+  <h3>Admin</h3>
+  <div id="admin">
+    <div style="margin-bottom:8px">
+      <label class="meta">Admin token:</label>
+      <input id="admintoken" placeholder="Enter admin token to show host key" />
+      <button id="showhost">Show Host Key</button>
+      <button id="approvehost">Approve Host Key</button>
+    </div>
+    <pre id="hostkey" style="background:#f6f6f6;padding:8px;border:1px solid #eee;white-space:pre-wrap"></pre>
+    <div style="margin-top:8px">
+      <label class="meta">Confirm fingerprint to approve:</label>
+      <input id="confirmfp" placeholder="sha256:..." style="width:60%" />
+    </div>
+
+    function formatTime(t){
+      const d = new Date(t)
+      return d.toLocaleTimeString()
+    }
+
+    function append(kind, text, meta){
+      const el = document.createElement('div')
+      el.className = 'msg ' + (kind === 'you' ? 'you' : 'bot')
+      const header = document.createElement('div')
+      header.style.fontSize = '12px'
+      header.style.color = '#666'
+      header.style.marginBottom = '4px'
+      header.textContent = (kind === 'you' ? 'You' : 'Dig One') + (meta && meta.time ? ' • ' + formatTime(meta.time) : '')
+      const body = document.createElement('pre')
+      body.style.margin = 0
+      body.style.whiteSpace = 'pre-wrap'
+      body.textContent = text
+      el.appendChild(header)
+      el.appendChild(body)
+      messages.appendChild(el)
+      messages.scrollTop = messages.scrollHeight
+      saveHistory()
+    }
+
+    async function send(){
+      const raw = msgBox.value
+      const text = raw.trim()
+      if(!text) return
+      const t = Date.now()
+      append('you', text, {time: t})
+      msgBox.value = ''
+
+      append('bot', '…thinking…', {time: Date.now()})
+      try{
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json','X-API-Key': apikey.value},
+          body: JSON.stringify({message: text})
+        })
+        const idx = messages.children.length-1
+        if(!res.ok){
+          const err = await res.json().catch(()=>({error:res.statusText}))
+          messages.children[idx].querySelector('pre').textContent = 'Error: ' + (err.error || JSON.stringify(err))
+          saveHistory()
+          return
+        }
+        const j = await res.json()
+        const out = j.stdout || j.stderr || ('(no output, code='+j.code+')')
+        messages.children[idx].querySelector('pre').textContent = out
+        saveHistory()
+      }catch(e){
+        const idx = messages.children.length-1
+        messages.children[idx].querySelector('pre').textContent = 'Network error: '+e.message
+        saveHistory()
+      }
+    }
+
+    sendBtn.addEventListener('click', send)
+    document.getElementById('clear').addEventListener('click', ()=>{ localStorage.removeItem('digone_history'); messages.innerHTML=''; })
+
+    msgBox.addEventListener('keydown', (e)=>{
+      if(e.key === 'Enter' && !e.shiftKey){
+        e.preventDefault(); send()
+      }
+    })
+
+    // persist chat locally
+    function saveHistory(){
+      try{
+        const arr = []
+        for(const ch of messages.children){
+          const who = ch.classList.contains('you') ? 'you' : 'bot'
+          const pre = ch.querySelector('pre')
+          const header = ch.querySelector('div')?.textContent || ''
+          const m = {who, text: pre ? pre.textContent : '', header}
+          arr.push(m)
+        }
+        localStorage.setItem('digone_history', JSON.stringify(arr))
+      }catch(e){ }
+    }
+
+    function loadHistory(){
+      try{
+        const raw = localStorage.getItem('digone_history')
+        if(!raw) return
+        const arr = JSON.parse(raw)
+        for(const it of arr){
+          append(it.who, it.text)
+        }
+      }catch(e){ }
+    }
+
+    loadHistory()
+
+    // Admin controls
+    const adminToken = document.getElementById('admintoken')
+    const hostKeyEl = document.getElementById('hostkey')
+    const adminMsg = document.getElementById('adminmsg')
+
+    document.getElementById('showhost').addEventListener('click', async ()=>{
+      hostKeyEl.textContent = 'Fetching...'
+      adminMsg.textContent = ''
+      try{
+        const res = await fetch('/bridge/hostkey', {headers: {'X-Admin-Token': adminToken.value}})
+        if(!res.ok){
+          const j = await res.json().catch(()=>({error:res.statusText}))
+          hostKeyEl.textContent = 'Error: ' + (j.error || res.statusText)
+          return
+        }
+        const j = await res.json()
+        hostKeyEl.textContent = 'Host key: ' + j.hostkey + '\nFingerprint: ' + (j.fingerprint || '(unknown)')
+      }catch(e){
+        hostKeyEl.textContent = 'Network error: '+e.message
+      }
+    })
+
+    document.getElementById('approvehost').addEventListener('click', async ()=>{
+      adminMsg.textContent = ''
+      try{
+        const fp = document.getElementById('confirmfp').value.trim()
+        const body = fp ? {fingerprint: fp} : {}
+        const res = await fetch('/bridge/approve', {method:'POST', headers: {'Content-Type':'application/json','X-Admin-Token': adminToken.value}, body: JSON.stringify(body)})
+        const j = await res.json().catch(()=>({error:res.statusText}))
+        if(!res.ok) return adminMsg.textContent = 'Error: '+(j.error||res.statusText)
+        adminMsg.textContent = 'Host key approved and persisted.'
+      }catch(e){ adminMsg.textContent = 'Network error: '+e.message }
+    })
+  </script>
+</body>
+</html>

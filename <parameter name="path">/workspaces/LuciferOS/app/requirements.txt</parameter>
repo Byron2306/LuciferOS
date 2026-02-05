@@ -1,0 +1,6 @@
+<parameter name="content">flask==2.3.3
+requests==2.31.0
+stem==1.8.1
+cryptography==41.0.3
+python-socks==2.4.3
+</parameter>

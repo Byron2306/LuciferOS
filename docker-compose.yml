@@ -1,0 +1,112 @@
+version: "3.8"
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: dig-one-redis
+    restart: unless-stopped
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme_please_change}
+    command: ["redis-server","--requirepass","${REDIS_PASSWORD:-changeme_please_change}"]
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD-SHELL","redis-cli -a ${REDIS_PASSWORD:-changeme_please_change} ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  dig-one-api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: dig-one-api
+    ports:
+      - "5000:5000"
+    depends_on:
+      - redis
+    restart: unless-stopped
+    environment:
+      - CLAWDBOT_API_KEY=${CLAWDBOT_API_KEY:-changeme}
+      - CLAWDBOT_ONION=${CLAWDBOT_ONION:-mock-wsl}
+      - CLAWDBOT_SSH_PORT=${CLAWDBOT_SSH_PORT:-22}
+      - CLAWDBOT_SSH_USER=${CLAWDBOT_SSH_USER:-root}
+      - CLAWDBOT_REMOTE_CMD=${CLAWDBOT_REMOTE_CMD:-clawdbot run}
+      - CLAWDBOT_ENFORCE_HOSTKEY=${CLAWDBOT_ENFORCE_HOSTKEY:-false}
+      - CLAWDBOT_SKIP_TOR_WAIT=${CLAWDBOT_SKIP_TOR_WAIT:-true}
+      - CLAWDBOT_ENFORCE_API_KEY=${CLAWDBOT_ENFORCE_API_KEY:-false}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme_please_change}
+      - LIMITER_STORAGE_URI=redis://:${REDIS_PASSWORD:-changeme_please_change}@redis:6379/0
+    # Persistent mounts: secrets and Tor hidden-service data
+    volumes:
+      - ./secrets:/run/secrets
+      - ./data/tor_hidden_service:/var/lib/tor/hidden_service
+      # Optionally place a known_hosts file at ./secrets/known_hosts to enable host-key verification.
+      # Example: ./secrets/known_hosts:/run/secrets/known_hosts:ro
+      - ./data/logs:/var/log
+    # Notes:
+    # - If no key exists at ./secrets/clawdbot_key, the container will generate one at startup
+    # - The hidden service directory is persisted to ./data/tor_hidden_service so the onion address survives restarts
+    # Optional: provide known_hosts to enable SSH host-key verification
+    #  - ./secrets/known_hosts:/run/secrets/known_hosts:ro
+    
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys,json; r=urllib.request.urlopen('http://127.0.0.1:5000/', timeout=3); data=json.load(r); sys.exit(0 if data.get('status')=='ok' else 1)\""]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  mock-wsl:
+    image: rastasheep/ubuntu-sshd:18.04
+    container_name: mock-wsl
+    volumes:
+      - ./secrets:/hostsecrets:ro
+    command: ["bash","-lc","mkdir -p /root/.ssh && cp /hostsecrets/clawdbot_key.pub /root/.ssh/authorized_keys 2>/dev/null || true && chmod 600 /root/.ssh/authorized_keys || true && /usr/sbin/sshd -D"]
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:stable-alpine
+    container_name: dig-one-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - dig-one-api
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./data/certbot/www:/var/www/certbot:rw
+      - ./data/certbot/conf:/etc/letsencrypt:rw
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://127.0.0.1:80/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  certbot:
+    image: certbot/certbot
+    container_name: dig-one-certbot
+    volumes:
+      - ./data/certbot/www:/var/www/certbot:rw
+      - ./data/certbot/conf:/etc/letsencrypt:rw
+    depends_on:
+      - nginx
+    restart: unless-stopped
+    command: ["sh","-c","trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --deploy-hook 'nginx -s reload' --non-interactive --quiet || true; sleep 43200; done"]
+    healthcheck:
+      test: ["CMD-SHELL", "certbot certificates >/dev/null 2>&1 || true"]
+      interval: 1h
+      timeout: 30s
+      retries: 3
+
+  known-hosts-updater:
+    image: alpine:3.18
+    container_name: dig-one-knownhosts
+    volumes:
+      - ./:/workdir:rw
+    working_dir: /workdir
+    entrypoint: ["/bin/sh","-c","while true; do /workdir/scripts/ensure_known_hosts.sh ${CLAWDBOT_ONION:-127.0.0.1} ${CLAWDBOT_SSH_PORT:-22} || true; sleep 86400; done"]
+    restart: unless-stopped
+    environment:
+      - CLAWDBOT_ONION
+      - CLAWDBOT_SSH_PORT

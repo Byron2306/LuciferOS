@@ -1,0 +1,10 @@
+{
+    "DockerRun.DisableDockerrc": true,
+    "python-envs.defaultEnvManager": "ms-python.python:system",
+    "python-envs.pythonProjects": [],
+    "DockerRun.Containers": [
+        "33d4be97fa64",
+        "0f5c557314e3"
+    ],
+    "makefile.configureOnOpen": false
+}

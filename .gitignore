@@ -1,0 +1,7 @@
+# Ignore local secrets and generated files
+secrets/
+data/
+*.pyc
+__pycache__/
+.env
+.vscode/
