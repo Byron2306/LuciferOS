@@ -43,5 +43,9 @@ test:
 integration-test:
 	./scripts/integration_test.sh
 
+vault-init:
+	# Initialize Vault with values from .env (requires VAULT_ADDR and VAULT_TOKEN)
+	VAULT_ADDR=${VAULT_ADDR:-http://127.0.0.1:8200} VAULT_TOKEN=${VAULT_TOKEN:-devroot} ./scripts/vault_init.sh
+
 check:
 	./scripts/check_local.sh

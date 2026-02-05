@@ -1,0 +1,36 @@
+name: Sign & SBOM
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  sign-and-sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v2
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build image
+        run: |
+          docker build -t ghcr.io/${{ github.repository }}/dig-one-api:ci . -f docker/Dockerfile
+      - name: Generate SBOM (syft)
+        uses: anchore/syft-action@v0.15.0
+        with:
+          image: ghcr.io/${{ github.repository }}/dig-one-api:ci
+      - name: Sign image with cosign
+        if: ${{ secrets.COSIGN_KEY }}
+        env:
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          echo "$COSIGN_KEY" > cosign.key
+          cosign sign --key cosign.key ghcr.io/${{ github.repository }}/dig-one-api:ci
+          cosign verify --key cosign.key ghcr.io/${{ github.repository }}/dig-one-api:ci

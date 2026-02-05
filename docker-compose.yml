@@ -84,6 +84,21 @@ services:
       timeout: 5s
       retries: 3
 
+  vault:
+    image: vault:1.14.3
+    container_name: dig-one-vault
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: "devroot"
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+    cap_add:
+      - IPC_LOCK
+    ports:
+      - "8200:8200"
+    volumes:
+      - ./data/vault:/vault/file
+    restart: unless-stopped
+    command: server -dev -dev-root-token-id=devroot
+
   certbot:
     image: certbot/certbot
     container_name: dig-one-certbot
@@ -111,3 +126,56 @@ services:
     environment:
       - CLAWDBOT_ONION
       - CLAWDBOT_SSH_PORT
+
+  known-hosts-auditor:
+    image: alpine:3.18
+    container_name: dig-one-knownhosts-auditor
+    volumes:
+      - ./:/workdir:rw
+      - ./data/logs:/var/log:rw
+    working_dir: /workdir
+    entrypoint: ["/bin/sh","-c","while true; do /workdir/scripts/known_hosts_audit.sh || true; sleep 86400; done"]
+    restart: unless-stopped
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - http.host=0.0.0.0
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - ./data/elasticsearch:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.13.0
+    volumes:
+      - ./docker/logstash/pipeline/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    ports:
+      - "5044:5044"
+    depends_on:
+      - elasticsearch
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.13.0
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    ports:
+      - "5601:5601"
+    depends_on:
+      - elasticsearch
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.13.0
+    container_name: dig-one-filebeat
+    user: root
+    volumes:
+      - ./docker/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/log:/var/log:ro
+    depends_on:
+      - logstash

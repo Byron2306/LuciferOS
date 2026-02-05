@@ -20,6 +20,20 @@ else:
 
 limiter.init_app(app)
 
+# Load secrets from Vault if configured (optional)
+
+def _load_secrets_from_vault():
+    if not os.environ.get('VAULT_ADDR') or not os.environ.get('VAULT_TOKEN'):
+        return
+    # Try to load common secrets into env if they are not already set
+    for k in ['CLAWDBOT_API_KEY','CLAWDBOT_ADMIN_TOKEN','CLAWDBOT_UI_TOKEN']:
+        if not os.environ.get(k):
+            v = _vault_get(k)
+            if v:
+                os.environ[k] = v
+
+_load_secrets_from_vault()
+
 
 @app.route('/')
 def index():
@@ -113,20 +127,56 @@ def bridge_clawdbot():
     return jsonify(code=result.returncode, stdout=result.stdout, stderr=result.stderr)
 
 
+def _vault_get(key):
+    """Fetch a secret value from HashiCorp Vault KV v2 at `secret/data/<key>`.
+
+    Returns string value or None.
+    """
+    vault_addr = os.environ.get('VAULT_ADDR')
+    vault_token = os.environ.get('VAULT_TOKEN')
+    kv_path = os.environ.get('VAULT_KV_PATH', 'secret')
+    if not vault_addr or not vault_token:
+        return None
+    try:
+        import requests
+        url = f"{vault_addr.rstrip('/')}/v1/{kv_path}/data/{key}"
+        headers = {'X-Vault-Token': vault_token}
+        r = requests.get(url, headers=headers, timeout=5)
+        if r.status_code == 200:
+            data = r.json().get('data', {}).get('data', {})
+            # stored as {'value': '...'} by vault_init helper
+            return data.get('value')
+    except Exception:
+        return None
+
+
 def _ensure_ssh_key():
     """Ensure an SSH key exists for the bridge.
 
     Priority:
-      1) /run/secrets/clawdbot_key (container-mounted)
-      2) ./secrets/clawdbot_key (repo mount)
+      1) Vault `CLAWDBOT_SSH_KEY` (if configured)
+      2) /run/secrets/clawdbot_key (container-mounted)
+      3) ./secrets/clawdbot_key (repo mount)
     If neither exists, attempt to auto-generate an ed25519 key into ./secrets.
     Returns the path to the private key, or None on failure.
     """
     # Allow overriding the SSH key path via env for flexibility
     env_key = os.environ.get('CLAWDBOT_SSH_KEY')
-    if env_key:
-        if os.path.exists(env_key):
-            return env_key
+    if env_key and os.path.exists(env_key):
+        return env_key
+
+    # Prefer Vault-provided key if available
+    vault_key = _vault_get('CLAWDBOT_SSH_KEY')
+    if vault_key:
+        try:
+            repo_priv = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'secrets', 'clawdbot_key'))
+            os.makedirs(os.path.dirname(repo_priv), exist_ok=True)
+            with open(repo_priv, 'w') as f:
+                f.write(vault_key.replace('\\n', '\n'))
+            os.chmod(repo_priv, 0o600)
+            return repo_priv
+        except Exception:
+            pass
 
     container_key = '/run/secrets/clawdbot_key'
     repo_key = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'secrets', 'clawdbot_key'))
@@ -148,7 +198,6 @@ def _ensure_ssh_key():
         return repo_key
     except Exception:
         return None
-
 
 def _run_clawdbot_remote(remote_cmd):
     """Internal helper to run an SSH command against the configured CLAWDBOT target.
@@ -373,7 +422,7 @@ def bridge_debug():
     """Return diagnostics about bridge configuration (safe to expose locally).
 
     This returns which ssh key path is used, whether known_hosts exists, and
-    whether local-exec mode is enabled.
+    whether local-exec mode is enabled. When Vault is configured, report vault state.
     """
     key = None
     try:
@@ -384,6 +433,9 @@ def bridge_debug():
     # determine known_hosts paths
     known_container = '/run/secrets/known_hosts'
     repo_known = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'secrets', 'known_hosts'))
+
+    vault_addr = os.environ.get('VAULT_ADDR')
+    vault_token = os.environ.get('VAULT_TOKEN')
 
     info = {
         'ssh_key_path': key,
@@ -396,6 +448,8 @@ def bridge_debug():
         'local_exec': os.environ.get('CLAWDBOT_LOCAL_EXEC', 'false').lower() in ('1','true','yes'),
         'clawdbot_onion': os.environ.get('CLAWDBOT_ONION'),
         'clawdbot_remote_cmd': os.environ.get('CLAWDBOT_REMOTE_CMD'),
+        'vault_addr': vault_addr,
+        'vault_token_present': bool(vault_token),
     }
 
     # Add public key snippet if available (safe)

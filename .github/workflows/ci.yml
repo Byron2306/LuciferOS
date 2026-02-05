@@ -38,6 +38,20 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
 
+      - name: Generate SBOM and sign image (if key present)
+        uses: anchore/syft-action@v0.15.0
+        with:
+          image: .
+
+      - name: Sign image with cosign
+        if: ${{ secrets.COSIGN_KEY }}
+        env:
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          echo "$COSIGN_KEY" > cosign.key
+          cosign sign --key cosign.key ghcr.io/${{ github.repository }}/dig-one-api:ci
+          cosign verify --key cosign.key ghcr.io/${{ github.repository }}/dig-one-api:ci
+
       - name: Lint (optional)
         run: |
           . .venv/bin/activate
