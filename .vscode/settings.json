@@ -6,5 +6,10 @@
         "33d4be97fa64",
         "0f5c557314e3"
     ],
-    "makefile.configureOnOpen": false
+    "makefile.configureOnOpen": false,
+    "serverpulse.ai.enabled": true,
+    "serverpulse.ai.optInShown": true,
+    "files.readonlyInclude": {
+        "{**/.c4z/.extsrcs/*.PROTSYM.cbl,**/.c4z/.extsrcs/*.PROTSYM.listing}": true
+    }
 }

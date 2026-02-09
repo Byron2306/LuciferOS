@@ -1,0 +1,28 @@
+# Minimal placeholder suricata configuration for the repo
+# Note: This is a baseline config intended for development/testing only.
+# In production, tune interface, performance, and rulesets.
+
+vars:
+  address-groups: {}
+
+run-as-user: root
+
+# default interfaces are read from CLI (-i)
+
+logging:
+  default-log-level: info
+
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: /var/log/suricata/eve.json
+      types:
+        - alert
+        - http
+        - dns
+        - tls
+
+rule-files:
+  - /etc/suricata/rules/local.rules
+

@@ -1,0 +1,53 @@
+/* Metatron visual theme — sanctified gold on night stone */
+:root{
+  --bg:#0B0F1A; /* Midnight/Obsidian */
+  --panel:#121826;
+  --gold-1:#E0C57A; /* stronger gold */
+  --gold-2:#C9A24D;
+  --ivory:#F1F2F5;
+  --steel:#8A93A5;
+  --deep-blue:#081226; /* darker blue accent */
+  --amber:#E0A800;
+  --crimson:#9E2A2B;
+  --muted: #2a313b;
+}
+*{box-sizing:border-box}
+body{font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; 
+  /* Background: sacred image with dark overlay for legibility */
+  background: linear-gradient(rgba(8,14,38,0.88), rgba(12,20,40,0.9)), url('/static/MetatronOS_bg.png') center/cover fixed; 
+  color:var(--ivory); margin:0;padding:20px}
+.header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(0,0,0,0.02));margin-bottom:16px;border:1px solid rgba(201,162,77,0.06)}
+.logo{font-family:Cinzel,serif;font-weight:700;letter-spacing:6px;background:linear-gradient(90deg,var(--gold-1),var(--gold-2));-webkit-background-clip:text;background-clip:text;color:transparent;font-size:18px}
+.status{font-size:13px;color:var(--steel)}
+.panel{background:linear-gradient(180deg, rgba(10,16,30,0.6), rgba(8,12,22,0.6));border:1px solid rgba(201,162,77,0.04)}
+.button-primary{background:linear-gradient(90deg,var(--gold-1),var(--gold-2));color:var(--deep-blue);border:none}
+.badge{background:linear-gradient(90deg,var(--gold-2),var(--gold-1));color:var(--deep-blue);padding:6px 10px;border-radius:999px;font-size:11px}
+.review-btn{border:1px solid rgba(201,162,77,0.12);color:var(--gold-1)}
+.layout{display:grid;grid-template-columns:240px 1fr 320px;gap:16px}
+.panel{background:linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.01));padding:14px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+.left .title,.right .title{font-size:12px;color:var(--steel);margin-bottom:8px}
+.card{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.0));padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.02);margin-bottom:10px}
+.msg.you{color:var(--steel);font-size:13px}
+.msg.bot{color:var(--gold-1);font-size:14px;box-shadow: 0 1px 0 rgba(0,0,0,0.2);background:linear-gradient(180deg, rgba(214,179,106,0.04), rgba(214,179,106,0.02));padding:8px;border-radius:6px}
+textarea{width:100%;height:80px;border-radius:8px;padding:10px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:var(--ivory)}
+button{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--ivory);padding:8px 12px;border-radius:6px}
+.primary, button.primary{background:linear-gradient(90deg,var(--gold-1),var(--gold-2));color:var(--deep-blue);border:none;box-shadow:0 2px 8px rgba(201,162,77,0.08)}
+.small{font-size:12px;color:var(--steel)}
+.subtle{color:var(--steel);font-size:12px}
+/* subtle animation for Metatron replies */
+.metatron-speak{animation: pulse 700ms ease 1}
+@keyframes pulse{from{box-shadow:0 0 0 rgba(214,179,106,0.0)}to{box-shadow:0 6px 18px rgba(214,179,106,0.03)}}
+/* Governance badges */
+.badge{display:inline-block;padding:4px 8px;border-radius:999px;font-size:11px;color:var(--ivory);background:rgba(0,0,0,0.12)}
+.badge.warn{background:var(--amber);color:#1a1200}
+.badge.danger{background:var(--crimson)}
+.review-btn{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--gold-1);padding:6px 10px;border-radius:6px}
+/* responsive */
+@media(max-width:900px){.layout{grid-template-columns:1fr;}}
+
+/* Modal styles */
+.modal{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:9999}
+.modal-content{background:linear-gradient(180deg, rgba(10,16,24,0.95), rgba(12,18,32,0.98));padding:16px;border-radius:8px;border:1px solid rgba(201,162,77,0.06);width:720px;max-width:94%;color:var(--ivory)}
+.modal-content h3{margin:0 0 8px 0;font-family:Cinzel,serif;color:var(--gold-1)}
+.modal-content pre{background:rgba(0,0,0,0.3);padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,0.02)}
+.modal-content textarea{background:transparent;border:1px solid rgba(255,255,255,0.03);color:var(--ivory)}

@@ -1,0 +1,19 @@
+# Additional Falco rules for OpenClaw baseline
+
+- rule: Reverse Shell Detected
+  desc: Detect common reverse shell invocations
+  condition: spawned_process and proc.name in ("sh", "bash") and (proc.cmdline contains "/dev/tcp" or proc.cmdline contains "/dev/udp" or proc.cmdline contains "nc " or proc.cmdline contains "ncat " or proc.cmdline contains "python -c 'import socket'")
+  output: "Possible reverse shell (user=%user.name pid=%proc.pid cmdline=%proc.cmdline)"
+  priority: CRITICAL
+
+- rule: Writing to /etc
+  desc: Detect processes writing to /etc which may indicate persistence attempts
+  condition: evt.type = open and evt.arg.path startswith "/etc/" and (evt.arg.flags & O_WRONLY != 0 or evt.arg.flags & O_RDWR != 0)
+  output: "Write to /etc detected (user=%user.name pid=%proc.pid file=%evt.arg.path)"
+  priority: WARNING
+
+- rule: Suspicious network utility usage
+  desc: Detect use of wget/curl with -O/-o or use of netcat
+  condition: spawned_process and (proc.name contains "wget" or proc.name contains "curl" or proc.name contains "nc") and proc.cmdline contains "-O" or proc.cmdline contains "-o"
+  output: "Suspicious network utility usage (pid=%proc.pid user=%user.name cmdline=%proc.cmdline)"
+  priority: WARNING

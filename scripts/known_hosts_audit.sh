@@ -49,5 +49,10 @@ if [ "$fp" != "$last_fp" ]; then
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) CHANGED $HOST $fp" >> $OUT
   # also append to bridge_calls.log for audit
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) audit: hostkey change $HOST $fp" >> ./data/logs/bridge_calls.log || true
+  # send a JSON event to local Logstash TCP input (port 5000)
+  event=$(printf '{"timestamp":"%s","event":"hostkey_change","host":"%s","fingerprint":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$HOST" "$fp")
+  if command -v nc >/dev/null 2>&1; then
+    printf "%s" "$event" | nc -w 3 127.0.0.1 5000 || true
+  fi
 fi
 

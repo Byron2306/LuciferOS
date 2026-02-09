@@ -24,6 +24,31 @@ fi
 # start tor in background
 tor &
 
+# Optional: verify image signature and SBOM at container runtime (defense-in-depth)
+if [ "${CLAWDBOT_ENFORCE_IMAGE_SIGNATURE:-false}" = "true" ]; then
+  if [ -z "${IMAGE_REF:-}" ]; then
+    echo "CLAWDBOT_ENFORCE_IMAGE_SIGNATURE is true but IMAGE_REF is not set. Set IMAGE_REF to the image reference (e.g. ghcr.io/...:tag)" >&2
+    exit 1
+  fi
+  echo "Enforcing image signature & SBOM policy for $IMAGE_REF"
+  if ! command -v cosign >/dev/null 2>&1; then
+    echo "cosign required but not found in image PATH" >&2
+    exit 1
+  fi
+  if ! cosign verify --keyless "$IMAGE_REF"; then
+    echo "ERROR: cosign verification failed for $IMAGE_REF" >&2
+    exit 1
+  fi
+  if ! command -v trivy >/dev/null 2>&1; then
+    echo "trivy required but not found in image PATH" >&2
+    exit 1
+  fi
+  if ! trivy image --severity HIGH,CRITICAL --exit-code 1 "$IMAGE_REF"; then
+    echo "ERROR: trivy found HIGH/CRITICAL vulnerabilities in $IMAGE_REF" >&2
+    exit 1
+  fi
+fi
+
 # Enforce API key on startup if requested
 if [ "${CLAWDBOT_ENFORCE_API_KEY:-false}" = "true" ] || [ "${CLAWDBOT_ENFORCE_API_KEY:-1}" = "1" ]; then
   if [ "${CLAWDBOT_API_KEY:-changeme}" = "changeme" ]; then

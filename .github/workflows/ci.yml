@@ -20,11 +20,18 @@ jobs:
           python -m venv .venv
           . .venv/bin/activate
           pip install -r app/requirements.txt
+      - name: Login to Vault (via GitHub OIDC) and fetch secrets (if Vault present)
+        uses: hashicorp/vault-action@v2
+        with:
+          url: ${{ env.VAULT_ADDR }}
+          method: jwt
+          role: gh-actions
+
       - name: Run integration test
         env:
           CLAWDBOT_LOCAL_EXEC: 'true'
           CLAWDBOT_REMOTE_CMD: "echo 'OK from CI'"
-          CLAWDBOT_API_KEY: 'changeme'
+          CLAWDBOT_API_KEY: '${{ env.CLAWDBOT_API_KEY }}'
         run: |
           . .venv/bin/activate
           ./scripts/integration_test.sh
@@ -38,19 +45,26 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
 
-      - name: Generate SBOM and sign image (if key present)
+      - name: Generate SBOM
         uses: anchore/syft-action@v0.15.0
         with:
           image: .
 
-      - name: Sign image with cosign
-        if: ${{ secrets.COSIGN_KEY }}
-        env:
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+      - name: Sign image with cosign (keyless OIDC)
         run: |
-          echo "$COSIGN_KEY" > cosign.key
-          cosign sign --key cosign.key ghcr.io/${{ github.repository }}/dig-one-api:ci
-          cosign verify --key cosign.key ghcr.io/${{ github.repository }}/dig-one-api:ci
+          curl -sfL https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64 > /usr/local/bin/cosign && chmod +x /usr/local/bin/cosign
+          cosign sign --keyless ghcr.io/${{ github.repository }}/dig-one-api:ci
+          cosign verify --keyless ghcr.io/${{ github.repository }}/dig-one-api:ci
+
+      - name: Install verification tools (syft, trivy)
+        run: |
+          curl -sfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin v0.80.0 || true
+          curl -sfL https://github.com/aquasecurity/trivy/releases/latest/download/trivy_0.44.2_Linux-64bit.tar.gz | tar zx -C /usr/local/bin trivy || true
+
+      - name: Verify signature & SBOM policy
+        run: |
+          chmod +x ./scripts/verify_image_signing.sh
+          ./scripts/verify_image_signing.sh ghcr.io/${{ github.repository }}/dig-one-api:ci
 
       - name: Lint (optional)
         run: |

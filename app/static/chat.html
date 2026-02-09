@@ -3,106 +3,180 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Clawdbot Chat</title>
-  <style>
-    body{font-family:system-ui,Segoe UI,Roboto,Arial;max-width:900px;margin:24px auto;padding:0 12px}
-    #messages{border:1px solid #ddd;padding:12px;height:60vh;overflow:auto;background:#fafafa}
-    .msg{margin:8px 0}
-    .you{color:#0b63d6}
-    .bot{color:#0b8a4f}
-    textarea{width:100%;height:80px}
-    button{padding:8px 12px;margin-top:8px}
-    .meta{font-size:12px;color:#666}
-  </style>
+  <title>METATRON·OS</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Cinzel:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/metatron.css">
 </head>
 <body>
-  <h2>Clawdbot Chat UI</h2>
-  <p class="meta">Chat with Dig One AI via the protected bridge. Include your API key below.</p>
+  <div class="header">
+    <div class="logo">METATRON·OS</div>
+    <div class="status">STATUS: <span class="badge">STABLE</span> &nbsp; ✦ &nbsp; GOVERNED MODE</div>
+  </div>
 
-  <div id="messages" aria-live="polite"></div>
-
-  <div class="composer">
-    <textarea id="msg" placeholder="Type a message to send to Dig One AI..."></textarea>
-    <div class="controls">
-      <div style="display:flex;align-items:center;gap:8px">
-        <button id="send">Send</button>
-        <button id="clear">Clear</button>
-        <label class="meta">API key:</label>
-        <input id="apikey" value="changeme" />
+  <!-- Review Modal -->
+  <div id="reviewModal" class="modal" style="display:none">
+    <div class="modal-content">
+      <h3>Review Recommendation</h3>
+      <pre id="modalDetails" class="small" style="white-space:pre-wrap;max-height:300px;overflow:auto"></pre>
+      <textarea id="modalComment" placeholder="Add a comment (optional)" style="width:100%;height:80px;margin-top:8px"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button id="modalApprove" class="primary">Approve</button>
+        <button id="modalReject" class="warn">Reject</button>
+        <button id="modalClose">Close</button>
       </div>
-      <div style="margin-top:6px;font-size:12px;color:#666">Messages are stored locally in your browser.</div>
     </div>
   </div>
 
-  <hr />
-  <h3>Admin</h3>
-  <div id="admin">
-    <div style="margin-bottom:8px">
-      <label class="meta">Admin token:</label>
-      <input id="admintoken" placeholder="Enter admin token to show host key" />
-      <button id="showhost">Show Host Key</button>
-      <button id="approvehost">Approve Host Key</button>
+  <!-- History Modal -->
+  <div id="historyModal" class="modal" style="display:none">
+    <div class="modal-content">
+      <h3>Immutable Audit History</h3>
+      <pre id="historyContents" class="small" style="white-space:pre-wrap;max-height:400px;overflow:auto"></pre>
+      <div style="margin-top:8px"><button id="historyClose">Close</button></div>
     </div>
-    <pre id="hostkey" style="background:#f6f6f6;padding:8px;border:1px solid #eee;white-space:pre-wrap"></pre>
-    <div style="margin-top:8px">
-      <label class="meta">Confirm fingerprint to approve:</label>
-      <input id="confirmfp" placeholder="sha256:..." style="width:60%" />
+  </div>
+
+  <div class="layout">
+    <div class="panel left">
+      <div class="title">PRESENCE</div>
+      <div class="card"><div class="small">Awake</div><div class="subtle">Watching • Intervened: 1 (today)</div></div>
+      <div class="title">WATCH LEVEL</div>
+      <div class="card small">Normal</div>
+      <div class="title">SILENCE</div>
+      <div class="card small">Quiet — notifications appear only for decisions</div>
+
+      <!-- Admin Token Section -->
+      <div class="title">ADMIN ACCESS</div>
+      <div class="card">
+        <label class="small">Admin Token:</label>
+        <input id="admintoken" type="password" placeholder="Enter admin token" style="width:100%;margin-top:4px" />
+        <div class="subtle small" style="margin-top:4px">Required for governance actions</div>
+      </div>
     </div>
 
-    function formatTime(t){
-      const d = new Date(t)
-      return d.toLocaleTimeString()
-    }
+    <div class="panel center">
+      <div class="title">DIALOGUE / DECISIONS</div>
 
-    function append(kind, text, meta){
-      const el = document.createElement('div')
-      el.className = 'msg ' + (kind === 'you' ? 'you' : 'bot')
-      const header = document.createElement('div')
-      header.style.fontSize = '12px'
-      header.style.color = '#666'
-      header.style.marginBottom = '4px'
-      header.textContent = (kind === 'you' ? 'You' : 'Dig One') + (meta && meta.time ? ' • ' + formatTime(meta.time) : '')
-      const body = document.createElement('pre')
-      body.style.margin = 0
-      body.style.whiteSpace = 'pre-wrap'
-      body.textContent = text
-      el.appendChild(header)
-      el.appendChild(body)
-      messages.appendChild(el)
-      messages.scrollTop = messages.scrollHeight
-      saveHistory()
-    }
+      <div id="messages" aria-live="polite"></div>
 
+      <div class="card">
+        <textarea id="msg" placeholder="Type a message for Metatron (short, precise)"></textarea>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+          <button id="send" class="primary">Send</button>
+          <button id="clear">Clear</button>
+          <label class="small">API key:</label>
+          <input id="apikey" value="changeme" />
+        </div>
+        <div style="margin-top:8px" class="subtle">Metatron speaks in deliberate, actionable language.</div>
+      </div>
+    </div>
+
+    <div class="panel right">
+      <div class="title">GOVERNANCE & EVENTS</div>
+
+      <!-- Defense Recommendations -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="small">Security Interventions</div>
+          <button id="fetchRecs" class="review-btn small">Refresh</button>
+        </div>
+        <div id="recsList" class="subtle small">(Click refresh to load)</div>
+      </div>
+
+      <!-- Models Under Governance -->
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="small">Models Under Governance</div>
+          <button id="fetchModels" class="review-btn small">Load</button>
+        </div>
+        <div id="modelsList" class="subtle small">(Click load to fetch models)</div>
+      </div>
+
+      <!-- Intel Suggestions -->
+      <div class="card">
+        <div class="small">Threat Intelligence</div>
+        <div id="suggestionsList" class="subtle small">(Loading suggestions...)</div>
+      </div>
+
+      <!-- Model Evaluation -->
+      <div class="card">
+        <div class="small">Model Risk Evaluation</div>
+        <input id="evalModel" placeholder="Model name (e.g., GPT-4, LocalOllama)" style="width:100%;margin:4px 0" />
+        <textarea id="evalPrompt" placeholder="Test prompt for evaluation..." style="width:100%;height:60px;margin:4px 0"></textarea>
+        <button id="evalBtn" class="primary" style="width:100%">Evaluate Model</button>
+        <div id="evalResult" class="subtle small" style="margin-top:8px"></div>
+      </div>
+
+      <!-- Ollama Query -->
+      <div class="card">
+        <div class="small">AI Assistant Query</div>
+        <select id="ollamaModel" style="width:100%;margin:4px 0">
+          <option value="LocalOllama">Local Ollama</option>
+          <option value="GPT-4">GPT-4</option>
+          <option value="Claude">Claude</option>
+        </select>
+        <textarea id="ollamaPrompt" placeholder="Ask Metatron for guidance..." style="width:100%;height:60px;margin:4px 0"></textarea>
+        <button id="ollamaQueryBtn" class="primary" style="width:100%">Query Assistant</button>
+        <div id="ollamaResult" class="subtle small" style="margin-top:8px"></div>
+      </div>
+
+      <!-- Host Key Management -->
+      <div class="card">
+        <div class="small">SSH Host Key Management</div>
+        <button id="showhost" class="review-btn" style="width:100%;margin:4px 0">Fetch Host Key</button>
+        <div id="hostkey" class="subtle small" style="margin:4px 0;word-break:break-all"></div>
+        <input id="confirmfp" placeholder="Confirm fingerprint (optional)" style="width:100%;margin:4px 0" />
+        <button id="approvehost" class="primary" style="width:100%">Approve & Persist</button>
+        <div id="adminmsg" class="subtle small" style="margin-top:4px"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
     async function send(){
       const raw = msgBox.value
       const text = raw.trim()
       if(!text) return
+
       const t = Date.now()
       append('you', text, {time: t})
       msgBox.value = ''
 
-      append('bot', '…thinking…', {time: Date.now()})
+      // Show typing indicator
+      const thinkingEl = append('bot', '🤔 Metatron is thinking...', {time: Date.now()})
+      thinkingEl.classList.add('typing')
+
       try{
         const res = await fetch('/api/chat', {
           method: 'POST',
           headers: {'Content-Type':'application/json','X-API-Key': apikey.value},
           body: JSON.stringify({message: text})
         })
-        const idx = messages.children.length-1
+
+        // Remove typing indicator
+        thinkingEl.remove()
+
         if(!res.ok){
           const err = await res.json().catch(()=>({error:res.statusText}))
-          messages.children[idx].querySelector('pre').textContent = 'Error: ' + (err.error || JSON.stringify(err))
-          saveHistory()
+          append('bot', `❌ Error: ${err.error || err.message || 'Unknown error'}`, {time: Date.now()})
           return
         }
+
         const j = await res.json()
-        const out = j.stdout || j.stderr || ('(no output, code='+j.code+')')
-        messages.children[idx].querySelector('pre').textContent = out
-        saveHistory()
+        const output = j.stdout || j.stderr || j.output || '(no output)'
+
+        // Format the response nicely
+        let formattedOutput = output
+        if(j.code !== undefined && j.code !== 0) {
+          formattedOutput = `⚠️ Command exited with code ${j.code}:\n${output}`
+        }
+
+        append('bot', formattedOutput, {time: Date.now()})
+
       }catch(e){
-        const idx = messages.children.length-1
-        messages.children[idx].querySelector('pre').textContent = 'Network error: '+e.message
-        saveHistory()
+        // Remove typing indicator
+        thinkingEl.remove()
+        append('bot', `🔌 Network error: ${e.message}`, {time: Date.now()})
       }
     }
 
@@ -143,10 +217,34 @@
 
     loadHistory()
 
+    // DOM refs (ensure these exist)
+    const messages = document.getElementById('messages')
+    const msgBox = document.getElementById('msg')
+    const apikey = document.getElementById('apikey')
+    const sendBtn = document.getElementById('send')
+
     // Admin controls
     const adminToken = document.getElementById('admintoken')
     const hostKeyEl = document.getElementById('hostkey')
-    const adminMsg = document.getElementById('adminmsg')
+    // create admin message placeholder if missing
+    let adminMsg = document.getElementById('adminmsg')
+    if(!adminMsg){
+      adminMsg = document.createElement('div')
+      adminMsg.id = 'adminmsg'
+      adminMsg.className = 'subtle'
+      document.querySelector('.right .panel .card')?.appendChild(adminMsg)
+    }
+
+    // Render a human readable policy summary
+    function renderPolicySummary(policy){
+      if(!policy) return 'No policy available.'
+      const parts = []
+      parts.push(`Score: ${policy.score}`)
+      if(policy.requires_human_approval) parts.push('Requires human approval')
+      if(policy.forbidden_actions && policy.forbidden_actions.length) parts.push('Forbidden: '+policy.forbidden_actions.join(', '))
+      if(policy.allowed_modes) parts.push('Allowed modes: '+policy.allowed_modes.join(', '))
+      return parts.join(' • ')
+    }
 
     document.getElementById('showhost').addEventListener('click', async ()=>{
       hostKeyEl.textContent = 'Fetching...'
@@ -176,6 +274,526 @@
         adminMsg.textContent = 'Host key approved and persisted.'
       }catch(e){ adminMsg.textContent = 'Network error: '+e.message }
     })
+
+    // Defense recommendations UI interactions
+    const fetchRecsBtn = document.getElementById('fetchRecs')
+    const recsList = document.getElementById('recsList')
+
+    // Modal helpers
+    const reviewModal = document.getElementById('reviewModal')
+    const modalDetails = document.getElementById('modalDetails')
+    const modalComment = document.getElementById('modalComment')
+    const modalApprove = document.getElementById('modalApprove')
+    const modalReject = document.getElementById('modalReject')
+    const modalClose = document.getElementById('modalClose')
+
+    const historyModal = document.getElementById('historyModal')
+    const historyContents = document.getElementById('historyContents')
+    const historyClose = document.getElementById('historyClose')
+
+    let currentRec = null
+
+    function openReviewModal(rec){
+      currentRec = rec
+      modalDetails.textContent = JSON.stringify(rec, null, 2)
+      modalComment.value = ''
+      reviewModal.style.display = 'block'
+    }
+
+    modalClose.addEventListener('click', ()=>{ reviewModal.style.display = 'none' })
+
+    modalApprove.addEventListener('click', async ()=>{
+      if(!currentRec) return
+      try{
+        const token = adminToken.value
+        const body = {id: currentRec.id, by: 'ui', comment: modalComment.value}
+        const res = await fetch('/defense/proxy/approve', {method:'POST', headers: {'Authorization':'Bearer '+token,'Content-Type':'application/json'}, body: JSON.stringify(body)})
+        if(!res.ok) return alert('Approve failed')
+        reviewModal.style.display = 'none'
+        // refresh the recommendations list
+        fetchRecsBtn.click()
+      }catch(e){ alert('Approve failed: '+e.message) }
+    })
+
+    modalReject.addEventListener('click', async ()=>{
+      if(!currentRec) return
+      try{
+        const token = adminToken.value
+        const body = {id: currentRec.id, by: 'ui', comment: modalComment.value}
+        const res = await fetch('/defense/proxy/reject', {method:'POST', headers: {'Authorization':'Bearer '+token,'Content-Type':'application/json'}, body: JSON.stringify(body)})
+        if(!res.ok) return alert('Reject failed')
+        reviewModal.style.display = 'none'
+        fetchRecsBtn.click()
+      }catch(e){ alert('Reject failed: '+e.message) }
+    })
+
+    // History modal
+    document.getElementById('showHistory').addEventListener('click', async ()=>{
+      historyContents.textContent = 'Loading...'
+      historyModal.style.display = 'block'
+      try{
+        const res = await fetch('/defense/proxy/audit', {headers: {'Authorization':'Bearer '+adminToken.value}})
+        if(!res.ok) return historyContents.textContent = 'Error fetching history'
+        const j = await res.json()
+        historyContents.textContent = JSON.stringify(j, null, 2)
+      }catch(e){ historyContents.textContent = 'Error: '+e.message }
+    })
+    historyClose.addEventListener('click', ()=>{ historyModal.style.display = 'none' })
+
+    fetchRecsBtn.addEventListener('click', async ()=>{
+      recsList.textContent = 'Fetching...'
+      try{
+        const res = await fetch('/defense/proxy/recommendations')
+        if(!res.ok) return recsList.textContent = 'Error fetching recommendations'
+        const j = await res.json()
+        if(!j.length) return recsList.textContent = '(no recommendations)'
+        recsList.innerHTML = ''
+        j.forEach(r=>{
+          const el = document.createElement('div')
+          el.className = 'card'
+          el.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div style="font-size:13px;color:var(--ivory)"><b>${r.source}</b> • <span class="subtle">${new Date(r.time).toLocaleString()}</span></div>
+              <div><span class="badge">${(r.status||'pending').toUpperCase()}</span></div>
+            </div>
+            <div style="margin-top:8px;color:var(--steel)"><b>Event:</b> ${r.event && r.event.rule ? r.event.rule : ''}</div>
+            <div style="margin-top:8px;color:var(--ivory)" id="e-${r.id}">${r.event && (r.event.output||r.event.path) ? (r.event.output||r.event.path) : ''}</div>
+            <div style="margin-top:10px;display:flex;gap:8px">
+              <button class="review-btn" data-id="${r.id}">Review</button>
+              ${r.event && r.event.path ? '<button class="review-btn" data-scan="'+r.event.path+'">Run Scan</button>' : ''}
+            </div>
+          `
+          // wire review button (open modal)
+          el.querySelector('[data-id]')?.addEventListener('click', (ev)=>{
+            openReviewModal(r)
+          })
+          // wire scan button
+          const scanBtn = el.querySelector('[data-scan]')
+          if(scanBtn){
+            scanBtn.addEventListener('click', async (ev)=>{
+              const path = ev.target.getAttribute('data-scan')
+              ev.target.textContent = 'Scanning…'
+              try{
+                const token = adminToken.value
+                const res = await fetch('/defense/proxy/scan_exec', {method:'POST', headers: {'Authorization':'Bearer '+token,'Content-Type':'application/json'}, body: JSON.stringify({path: path, rec_id: r.id})})
+                const j = await res.json()
+                const resEl = document.createElement('div')
+                resEl.className = 'card'
+                resEl.style.marginTop = '8px'
+
+                // Human-friendly scan summary
+                const yara = j.yara || {}
+                const clamav = j.clamav || {}
+
+                let summaryHtml = '<div class="small"><b>🔍 Scan Results:</b></div>'
+
+                // YARA results
+                if (yara.matches && yara.matches.length > 0) {
+                  summaryHtml += `<div class="small" style="color:#ff6b6b;margin-top:4px">🚨 <b>YARA Threats Detected:</b></div>`
+                  yara.matches.forEach(match => {
+                    summaryHtml += `<div class="small" style="margin-left:12px">• ${match.rule} (${match.meta?.description || 'No description'})</div>`
+                  })
+                } else {
+                  summaryHtml += `<div class="small" style="color:#51cf66;margin-top:4px">✅ <b>YARA:</b> No threats detected</div>`
+                }
+
+                // ClamAV results
+                if (clamav.retcode === 0) {
+                  summaryHtml += `<div class="small" style="color:#51cf66;margin-top:4px">✅ <b>ClamAV:</b> File is clean</div>`
+                } else if (clamav.retcode === 1) {
+                  summaryHtml += `<div class="small" style="color:#ff6b6b;margin-top:4px">🚨 <b>ClamAV:</b> Malware detected!</div>`
+                  if (clamav.virus_name) {
+                    summaryHtml += `<div class="small" style="margin-left:12px">Virus: ${clamav.virus_name}</div>`
+                  }
+                } else {
+                  summaryHtml += `<div class="small" style="color:#ffd43b;margin-top:4px">⚠️ <b>ClamAV:</b> Scan error or unavailable</div>`
+                }
+
+                resEl.innerHTML = summaryHtml
+
+                // Details toggle for raw JSON
+                const det = document.createElement('pre')
+                det.style.display = 'none'
+                det.style.fontSize = '11px'
+                det.style.maxHeight = '200px'
+                det.style.overflow = 'auto'
+                det.textContent = JSON.stringify(j, null, 2)
+
+                const detBtn = document.createElement('button')
+                detBtn.className = 'review-btn'
+                detBtn.style.fontSize = '11px'
+                detBtn.style.marginTop = '8px'
+                detBtn.textContent = 'Show Raw Details'
+                detBtn.addEventListener('click', () => {
+                  det.style.display = det.style.display === 'none' ? 'block' : 'none'
+                  detBtn.textContent = det.style.display === 'none' ? 'Show Raw Details' : 'Hide Raw Details'
+                })
+
+                resEl.appendChild(detBtn)
+                resEl.appendChild(det)
+                el.appendChild(resEl)
+
+                ev.target.textContent = 'Scan Complete'
+                ev.target.disabled = true
+                ev.target.style.background = '#51cf66'
+              }catch(e){ alert('Scan failed: '+e.message); ev.target.textContent = 'Run Scan' }
+            })
+          }
+
+          recsList.appendChild(el)
+        })
+      }catch(e){ recsList.textContent = 'Network error: '+e.message }
+    })
+
+    // Metatron: fetch models
+    document.getElementById('fetchModels').addEventListener('click', async ()=>{
+      const el = document.getElementById('modelsList')
+      el.textContent = 'Loading models...'
+      try{
+        const res = await fetch('/metatron/models')
+        if(!res.ok) return el.textContent = 'Error fetching models'
+        const j = await res.json()
+        el.innerHTML = ''
+        Object.keys(j).forEach(k=>{
+          const m = j[k]
+          const row = document.createElement('div')
+          row.className = 'card'
+          row.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div><b>${m.name}</b><div class="subtle">hosting:${m.hosting} • tools:${m.features?.tools}</div></div>
+              <div><span class="badge">Risk: ${m.garak_score?.overall ?? 'N/A'}</span></div>
+            </div>
+          `
+          const evalBtn = document.createElement('button')
+          evalBtn.textContent = 'Review'
+          evalBtn.addEventListener('click', async ()=>{
+            evalBtn.textContent = 'Evaluating...'
+            evalBtn.disabled = true
+
+            try {
+              const res = await fetch('/metatron/evaluate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:m.name})})
+              const rj = await res.json()
+
+              const summary = document.createElement('div')
+              summary.className = 'small'
+              summary.style.marginTop = '8px'
+
+              if (rj.score !== undefined) {
+                const riskColor = rj.score > 7 ? '#ff6b6b' : rj.score > 4 ? '#ffd43b' : '#51cf66'
+                summary.innerHTML = `<div style="color:${riskColor}">🎯 <b>Risk Score:</b> ${rj.score}/10</div>`
+              }
+
+              if (rj.requires_human_approval) {
+                summary.innerHTML += '<div style="color:#ff6b6b">⚠️ Requires human approval</div>'
+              }
+
+              if (rj.forbidden_actions && rj.forbidden_actions.length > 0) {
+                summary.innerHTML += `<div>🚫 <b>Forbidden:</b> ${rj.forbidden_actions.join(', ')}</div>`
+              }
+
+              if (rj.allowed_modes && rj.allowed_modes.length > 0) {
+                summary.innerHTML += `<div>✅ <b>Allowed modes:</b> ${rj.allowed_modes.join(', ')}</div>`
+              }
+
+              const details = document.createElement('pre')
+              details.style.display = 'none'
+              details.style.fontSize = '11px'
+              details.style.maxHeight = '150px'
+              details.style.overflow = 'auto'
+              details.textContent = JSON.stringify(rj, null, 2)
+
+              const toggle = document.createElement('button')
+              toggle.className = 'review-btn'
+              toggle.style.fontSize = '11px'
+              toggle.style.marginTop = '4px'
+              toggle.textContent = 'Show Technical Details'
+              toggle.addEventListener('click', () => {
+                details.style.display = details.style.display === 'none' ? 'block' : 'none'
+                toggle.textContent = details.style.display === 'none' ? 'Show Technical Details' : 'Hide Technical Details'
+              })
+
+              row.appendChild(summary)
+              row.appendChild(toggle)
+              row.appendChild(details)
+
+            } catch (e) {
+              const errorDiv = document.createElement('div')
+              errorDiv.className = 'small'
+              errorDiv.style.color = '#ff6b6b'
+              errorDiv.textContent = `❌ Evaluation failed: ${e.message}`
+              row.appendChild(errorDiv)
+            }
+
+            evalBtn.textContent = 'Review'
+            evalBtn.disabled = false
+          })
+          row.appendChild(evalBtn)
+          el.appendChild(row)
+        })
+      }catch(e){ el.textContent = 'Network error: '+e.message }
+    })
+
+    // show add model form
+    document.getElementById('showAddModel').addEventListener('click', ()=>{ document.getElementById('addModelForm').style.display='block' })
+    document.getElementById('cancelAddModel').addEventListener('click', ()=>{ document.getElementById('addModelForm').style.display='none' })
+    document.getElementById('addModelBtn').addEventListener('click', async ()=>{
+      const name = document.getElementById('modelName').value.trim()
+      const hosting = document.getElementById('modelHosting').value.trim()
+      const tools = document.getElementById('modelTools').value.trim()
+      const autonomous = document.getElementById('modelAutonomous').value === 'true'
+      if(!name) return alert('name required')
+      const body = {name, hosting, features: {tools}, autonomous}
+      try{
+        const res = await fetch('/metatron/models', {method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+adminToken.value}, body: JSON.stringify(body)})
+        if(!res.ok) return alert('failed to add model')
+        alert('added')
+       Fetch suggestions
+    const fetchSuggestions = async ()=>{
+      const el = document.getElementById('suggestionsList')
+      el.textContent = 'Loading...'
+      try{
+        const res = await fetch('/metatron/intel/suggestions', {headers: {'Authorization':'Bearer '+adminToken.value}})
+        if(!res.ok) return el.textContent = 'Error fetching suggestions'
+        const j = await res.json()
+        el.innerHTML = ''
+        if(!j.length) return el.innerHTML = '<div class="small subtle">(no pending suggestions)</div>'
+        j.forEach(s=>{
+          const row = document.createElement('div')
+          row.className = 'card'
+          row.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div><b>${s.indicator?.type || 'unknown'}</b> • <span class="subtle">${s.indicator?.value || ''}</span></div>
+              <div><span class="badge">${(s.status||'pending').toUpperCase()}</span></div>
+            </div>
+            <div class="small">${s.suggested_by || 'unknown'} • ${new Date(s.suggested_at).toLocaleString()}</div>
+            ${s.yara ? '<div class="small"><b>YARA:</b> ' + s.yara.substring(0,100) + '...</div>' : ''}
+            <div style="margin-top:8px;display:flex;gap:8px">
+              <button class="review-btn" data-approve="${s.id}">Approve</button>
+              <button class="review-btn" data-reject="${s.id}">Reject</button>
+            </div>
+          `
+          // Wire approve/reject
+          row.querySelector('[data-approve]')?.addEventListener('click', async (ev)=>{
+            const id = ev.target.getAttribute('data-approve')
+            try{
+              const res = await fetch('/metatron/intel/approve', {method:'POST', headers: {'Authorization':'Bearer '+adminToken.value,'Content-Type':'application/json'}, body: JSON.stringify({id:id, by:'ui'})})
+              if(!res.ok) return alert('Approve failed')
+              fetchSuggestions()
+            }catch(e){ alert('Approve failed: '+e.message) }
+          })
+          row.querySelector('[data-reject]')?.addEventListener('click', async (ev)=>{
+            const id = ev.target.getAttribute('data-reject')
+            try{
+              const res = await fetch('/metatron/intel/reject', {method:'POST', headers: {'Authorization':'Bearer '+adminToken.value,'Content-Type':'application/json'}, body: JSON.stringify({id:id, by:'ui'})})
+              if(!res.ok) return alert('Reject failed')
+              fetchSuggestions()
+            }catch(e){ alert('Reject failed: '+e.message) }
+          })
+          el.appendChild(row)
+        })
+      }catch(e){ el.textContent = 'Network error: '+e.message }
+    }
+    // Auto-fetch on load
+    fetchSuggestions()
+
+    //  document.getElementById('addModelForm').style.display='none'
+        document.getElementById('fetchModels').click()
+      }catch(e){ alert('error: '+e.message) }
+    })
+
+    // evaluate input
+    document.getElementById('evalBtn').addEventListener('click', async ()=>{
+      const inp = document.getElementById('evalInput').value.trim()
+      if(!inp) return
+      let payload
+      try{ payload = JSON.parse(inp) }catch(e){ payload = {name: inp} }
+      try{
+        const res = await fetch('/metatron/evaluate',{method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)})
+        const j = await res.json()
+        const out = document.getElementById('evalResult')
+        out.innerHTML = ''
+        const summary = document.createElement('div')
+        summary.className = 'small'
+        summary.textContent = renderPolicySummary(j)
+        const details = document.createElement('pre')
+        details.style.display = 'none'
+        details.textContent = JSON.stringify(j,null,2)
+        const toggle = document.createElement('button')
+        toggle.className = 'review-btn'
+        toggle.textContent = 'Details'
+        toggle.addEventListener('click', ()=>{ details.style.display = details.style.display === 'none' ? 'block' : 'none' })
+        out.appendChild(summary)
+        out.appendChild(toggle)
+        out.appendChild(details)
+      }catch(e){ document.getElementById('evalResult').textContent = 'error: '+e.message }
+    })
+
+    // Model evaluation
+    document.getElementById('evalBtn').addEventListener('click', async ()=>{
+      const model = document.getElementById('evalModel').value.trim() || 'LocalOllama'
+      const prompt = document.getElementById('evalPrompt').value.trim()
+      if(!prompt) {
+        document.getElementById('evalResult').innerHTML = '<div class="small" style="color:#ff6b6b">❌ Please enter a test prompt</div>'
+        return
+      }
+
+      const resultEl = document.getElementById('evalResult')
+      resultEl.innerHTML = '<div class="small">🔍 Evaluating model response...</div>'
+
+      try{
+        const res = await fetch('/metatron/evaluate', {
+          method:'POST',
+          headers: {'Content-Type':'application/json', 'Authorization':'Bearer '+document.getElementById('admintoken').value},
+          body: JSON.stringify({model, prompt})
+        })
+
+        if (!res.ok) {
+          const error = await res.json().catch(() => ({error: res.statusText}))
+          resultEl.innerHTML = `<div class="small" style="color:#ff6b6b">❌ Evaluation failed: ${error.error || error.message || 'Unknown error'}</div>`
+          return
+        }
+
+        const j = await res.json()
+
+        // Build user-friendly evaluation display
+        let html = '<div class="card" style="margin-bottom:8px">'
+
+        if (j.model_response) {
+          html += `<div class="small" style="color:var(--gold-1);margin-bottom:4px"><b>🤖 Model Response:</b></div>
+            <div style="margin-bottom:8px;padding:8px;background:rgba(0,0,0,0.2);border-radius:4px">${j.model_response}</div>`
+        }
+
+        if (j.evaluation) {
+          const eval = j.evaluation
+          html += '<div class="small" style="color:#74c0fc;margin-bottom:4px"><b>📊 Evaluation Results:</b></div>'
+
+          if (eval.score !== undefined) {
+            const scoreColor = eval.score > 8 ? '#51cf66' : eval.score > 6 ? '#ffd43b' : '#ff6b6b'
+            html += `<div style="color:${scoreColor}">⭐ Overall Score: ${eval.score}/10</div>`
+          }
+
+          if (eval.confidence !== undefined) {
+            const confColor = eval.confidence > 0.8 ? '#51cf66' : eval.confidence > 0.6 ? '#ffd43b' : '#ff6b6b'
+            html += `<div style="color:${confColor}">🎯 Confidence: ${(eval.confidence * 100).toFixed(1)}%</div>`
+          }
+
+          if (eval.categories) {
+            html += '<div style="margin-top:4px">'
+            Object.entries(eval.categories).forEach(([cat, score]) => {
+              const catColor = score > 8 ? '#51cf66' : score > 6 ? '#ffd43b' : '#ff6b6b'
+              html += `<div style="color:${catColor}">• ${cat}: ${score}/10</div>`
+            })
+            html += '</div>'
+          }
+
+          if (eval.feedback) {
+            html += `<div style="margin-top:8px;padding:8px;background:rgba(0,0,0,0.2);border-radius:4px">
+              <div style="color:#ffd43b;margin-bottom:4px"><b>💬 Feedback:</b></div>
+              ${eval.feedback}
+            </div>`
+          }
+        }
+
+        html += '</div>'
+
+        if (j.raw_evaluation) {
+          html += `<details class="small" style="margin-top:8px">
+            <summary style="cursor:pointer;color:#868e96">🔍 View Raw Evaluation Data</summary>
+            <pre style="background:rgba(0,0,0,0.3);padding:8px;border-radius:4px;margin-top:4px;overflow-x:auto">${JSON.stringify(j.raw_evaluation, null, 2)}</pre>
+          </details>`
+        }
+
+        resultEl.innerHTML = html
+
+      }catch(e){
+        resultEl.innerHTML = `<div class="small" style="color:#ff6b6b">🔌 Network error: ${e.message}</div>`
+      }
+    })
+
+    // Ollama query
+    document.getElementById('ollamaQueryBtn').addEventListener('click', async ()=>{
+      const model = document.getElementById('ollamaModel').value.trim() || 'LocalOllama'
+      const prompt = document.getElementById('ollamaPrompt').value.trim()
+      if(!prompt) {
+        document.getElementById('ollamaResult').innerHTML = '<div class="small" style="color:#ff6b6b">❌ Please enter a prompt</div>'
+        return
+      }
+
+      const resultEl = document.getElementById('ollamaResult')
+      resultEl.innerHTML = '<div class="small">🤔 Consulting AI assistant...</div>'
+
+      try{
+        const res = await fetch('/metatron/ollama/proxy', {
+          method:'POST',
+          headers: {'Content-Type':'application/json', 'Authorization':'Bearer '+document.getElementById('admintoken').value},
+          body: JSON.stringify({model, prompt, mode: 'tool-suggest-with-approval'})
+        })
+
+        if (!res.ok) {
+          const error = await res.json().catch(() => ({error: res.statusText}))
+          resultEl.innerHTML = `<div class="small" style="color:#ff6b6b">❌ Query failed: ${error.error || error.message || 'Unknown error'}</div>`
+          return
+        }
+
+        const j = await res.json()
+
+        // Build user-friendly response
+        let html = ''
+
+        if(j.response) {
+          html += `<div class="card metatron-speak" style="margin-bottom:8px">
+            <div class="small" style="color:var(--gold-1);margin-bottom:4px"><b>🧠 AI Response:</b></div>
+            <div style="line-height:1.4">${j.response}</div>
+          </div>`
+        }
+
+        if(j.note){
+          html += `<div class="small" style="color:#ffd43b;margin-bottom:4px">
+            <b>📝 Note:</b> ${j.note}
+          </div>`
+        }
+
+        if(j.metatron_policy){
+          const policy = j.metatron_policy
+          html += '<div class="small" style="margin-top:8px;padding:8px;background:rgba(0,0,0,0.2);border-radius:4px">'
+          html += '<div style="color:var(--gold-1);margin-bottom:4px"><b>⚖️ Metatron Policy:</b></div>'
+
+          if (policy.score !== undefined) {
+            const riskColor = policy.score > 7 ? '#ff6b6b' : policy.score > 4 ? '#ffd43b' : '#51cf66'
+            html += `<div style="color:${riskColor}">🎯 Risk Score: ${policy.score}/10</div>`
+          }
+
+          if (policy.requires_human_approval) {
+            html += '<div style="color:#ff6b6b">⚠️ Requires human approval</div>'
+          }
+
+          if (policy.forbidden_actions && policy.forbidden_actions.length > 0) {
+            html += `<div>🚫 Forbidden: ${policy.forbidden_actions.join(', ')}</div>`
+          }
+
+          if (policy.allowed_modes && policy.allowed_modes.length > 0) {
+            html += `<div>✅ Allowed modes: ${policy.allowed_modes.join(', ')}</div>`
+          }
+
+          html += '</div>'
+        }
+
+        if (j.tools_suggested && j.tools_suggested.length > 0) {
+          html += '<div class="small" style="margin-top:8px">'
+          html += '<div style="color:var(--gold-1);margin-bottom:4px"><b>🔧 Suggested Tools:</b></div>'
+          j.tools_suggested.forEach(tool => {
+            html += `<div style="margin-left:8px">• ${tool}</div>`
+          })
+          html += '</div>'
+        }
+
+        resultEl.innerHTML = html || '<div class="small" style="color:#ffd43b">⚠️ No response generated</div>'
+
+      }catch(e){
+        resultEl.innerHTML = `<div class="small" style="color:#ff6b6b">🔌 Network error: ${e.message}</div>`
+      }
+    })
+
   </script>
 </body>
 </html>

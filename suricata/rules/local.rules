@@ -1,0 +1,1 @@
+alert http any any -> any any (msg:"Potential large HTTP post (possible exfil)"; flow:established,to_server; content: "POST"; http_client_body; content: "Content-Length"; threshold: type both, track by_src, count 1, seconds 1; sid:1000001; rev:1;)

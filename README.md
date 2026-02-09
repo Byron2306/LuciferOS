@@ -145,6 +145,69 @@ Notes
 - The Vagrantfile uses `kalilinux/rolling` and provisions by invoking `deploy/provision_kali.sh` with `--skip-cert` by default (useful for local testing). If you want certs in the VM, pass `--skip-cert` off and ensure DNS/public port reachability.
 - Vagrant requires VirtualBox (or another provider) installed locally.
 
+---
+
+## Defense & AI-assisted triage (OpenClaw) 🛡️
+
+This repository includes a baseline defense stack that integrates sensors and a minimal OpenClaw defense agent for AI-assisted triage (suggest-only by default).
+
+### Metatron OS: Model Risk Governance
+
+This repo also contains an initial Metatron policy engine and a Model Risk Directory to classify and govern model endpoints and agentic frameworks. See `METATRON-OS.md` for the design and `metatron/directory.json` and `metatron/policy.py` for an executable example of the Metatron decision engine. Use the defense agent API endpoints `/metatron/models` (GET/POST) and `/metatron/evaluate` (POST) to register and evaluate models.
+
+#### Local Ollama & Guardian (scaffold)
+
+- Run the mocked local model and adapter locally for testing (example):
+
+  python3 metatron/ollama_model.py &
+  python3 metatron/ollama_adapter.py &
+
+- Adapter listens on `127.0.0.1:5010` by default; it enforces Metatron policies and returns guarded responses. To permit the adapter to forward to the local model runtime, set `METATRON_ALLOW_LOCAL_OLLAMA=true` in the environment.
+
+- Guardian runs a background monitor and exposes `/guardian/status` and `/guardian/repair` endpoints on `127.0.0.1:5011`.
+
+- Test using the included script: `./scripts/test_ollama_adapter.sh` (requires `curl` and `jq`).
+
+What's included:
+- Falco (runtime syscall rules) — detects suspicious process activity and posts events to the OpenClaw agent.
+- Suricata (network IDS placeholder) — captures network events and writes to `/var/log/suricata/eve.json` (filebeat/logstash can ingest).
+- `defense/agent.py` — a small Flask service that accepts Falco webhooks, creates recommendations, stores them in Redis, indexes to Elasticsearch (if available), and exposes endpoints to list and approve recommendations.
+- Simulation & tests: `scripts/simulate_falco_trigger.sh` and `scripts/defense_integration_test.sh` for exercising the flow locally.
+
+Quick usage (development):
+
+```bash
+# bring up agent + falco + (other services as needed)
+docker compose up -d dig-one-agent falco
+
+# simulate a suspicious action
+./scripts/simulate_falco_trigger.sh
+
+# view recommendations
+curl http://127.0.0.1:5001/defense/recommendations | jq .
+
+# approve a recommendation (use admin token)
+curl -X POST -H "Authorization: Bearer ${CLAWDBOT_ADMIN_TOKEN:-changeme_admin}" -H "Content-Type: application/json" -d '{"id":"<rec-id>", "by":"you@example.com"}' http://127.0.0.1:5001/defense/approve
+
+# run the integration test
+make defense-integration-test
+```
+
+Safety & production notes
+- The default agent operates in **suggest-only** mode — approvals are recorded but no destructive remediation happens automatically.
+- For automated remediation you must enable explicit approval workflows, strict RBAC and audit logging, and staging/Simulate mode tests.
+- A multi-approver flow is implemented: approvals are stored in Redis under `defense:approvals:<rec_id>`. Set `REQUIRED_APPROVALS` to control how many approvals are required.
+- To enable auto-remediation set `ALLOW_AUTO_REMEDIATE=true` and to actually perform actions set `PERFORM_ACTIONS=true` (safe-by-default: dry-run unless `PERFORM_ACTIONS=true`).
+- This baseline is intended as a starting point. I implemented:
+  - **ClamAV** service in `docker-compose.yml` and `scan_helpers` now uses `docker compose run clamav` fallback to perform scans when host `clamscan` is unavailable.
+  - **Expanded YARA rules** in `defense/yara/` and tests in `scripts/yara_rules_test.sh`.
+  - **UI integration**: scan buttons and results are shown in the admin UI (`/` -> chat) and call the agent via `/defense/proxy/scan_exec`.
+  - **CI**: the compose integration workflow now runs a defensive scan smoke test.
+
+Next suggestions:
+- Enable ClamAV service for CI (`docker compose up -d clamav`) so scans run in CI.
+- Import the Kibana dashboard NDJSON into Kibana and add visualizations for scans, approvals, remediations.
+
 Local, offline CI without GitHub
 
 - If you don't want to push secrets to GitHub, run the local DIND-based CI helper which builds and runs the stack inside a Docker-in-Docker privileged container:
@@ -152,6 +215,49 @@ Local, offline CI without GitHub
 ```bash
 ./scripts/ci_dind.sh
 ```
+
+---
+
+## Building an offline ISO / USB image (Kali-based)
+
+This repository includes a minimal image builder scaffold to create a Kali-based live ISO with an embedded repo snapshot and a firstboot provisioning hook.
+
+Quick steps (local build host with required tools):
+
+```bash
+# create repo snapshot (tar.gz)
+make snapshot
+
+# build the ISO (requires live-build, qemu, squashfs-tools)
+make build-iso
+
+# the ISO will be in image-builder/out/
+```
+
+CI note: building and testing the ISO in CI requires a self-hosted runner with nested virtualization or privileged Docker (label it with `qemu` to match the workflow).
+
+Pre-deploy verification: image signature & SBOM ✅
+
+- We sign images in CI using `cosign` (keyless OIDC) and generate an SBOM with `syft`. Before deploying or running images locally, verify the image signature and ensure there are no HIGH/CRITICAL vulnerabilities:
+
+```bash
+# verify a signed image and fail if HIGH/CRITICAL vulns are present
+./scripts/verify_image_signing.sh ghcr.io/<owner>/<repo>/dig-one-api:ci
+
+# or via Makefile (set IMAGE=...):
+make verify-image IMAGE=ghcr.io/<owner>/<repo>/dig-one-api:ci
+```
+
+The GitHub workflows already include verification steps (signature + SBOM/vulnerability policy) so deploys will fail if policies are not met.
+
+Runtime enforcement (optional)
+
+- For defense-in-depth you can enforce signature and SBOM checks at container startup by setting the following environment variables when running the container/composition:
+
+  - `CLAWDBOT_ENFORCE_IMAGE_SIGNATURE=true` — enable runtime verification
+  - `IMAGE_REF=ghcr.io/<owner>/<repo>/dig-one-api:ci` — the image reference to verify
+
+When enabled, the container will refuse to start if `cosign` verification fails or if `trivy` finds HIGH/CRITICAL vulnerabilities in the image.
 
 - Or use the non-privileged local runner if you're on a host with Docker available:
 

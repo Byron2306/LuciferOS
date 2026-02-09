@@ -1,0 +1,6 @@
+Flask>=2.2.5,<3
+redis>=4.5.0
+elasticsearch>=8.11.0
+python-dotenv>=1.0.0
+requests>=2.31.0
+yara-python>=4.0.0

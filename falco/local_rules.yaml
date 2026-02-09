@@ -1,0 +1,15 @@
+# Minimal Falco rules for OpenClaw baseline
+
+- rule: Suspicious Shell in Tmp
+  desc: Detect execution of a shell from /tmp (common for drops)
+  condition: spawned_process and (proc.name contains bash or proc.name contains sh) and proc.name in (bash, sh) and proc.contained in ("/tmp/")
+  output: "Suspicious shell execution in /tmp (user=%user.name pid=%proc.pid cmdline=%proc.cmdline)"
+  priority: WARNING
+
+- rule: Base64 decoding in shell
+  desc: Detect potential obfuscated payloads decoded by shell
+  condition: spawned_process and proc.cmdline contains "base64 -d" or proc.cmdline contains "base64 --decode"
+  output: "Base64 decode command executed (pid=%proc.pid user=%user.name cmdline=%proc.cmdline)"
+  priority: WARNING
+
+# Falco outputs will be sent via webhook to the defense agent (see compose)

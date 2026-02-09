@@ -16,6 +16,22 @@ services:
       timeout: 5s
       retries: 5
 
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: dig-one-elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    volumes:
+      - ./data/elasticsearch:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
   dig-one-api:
     build:
       context: .
@@ -25,6 +41,7 @@ services:
       - "5000:5000"
     depends_on:
       - redis
+      - vault
     restart: unless-stopped
     environment:
       - CLAWDBOT_API_KEY=${CLAWDBOT_API_KEY:-changeme}
@@ -34,9 +51,18 @@ services:
       - CLAWDBOT_REMOTE_CMD=${CLAWDBOT_REMOTE_CMD:-clawdbot run}
       - CLAWDBOT_ENFORCE_HOSTKEY=${CLAWDBOT_ENFORCE_HOSTKEY:-false}
       - CLAWDBOT_SKIP_TOR_WAIT=${CLAWDBOT_SKIP_TOR_WAIT:-true}
-      - CLAWDBOT_ENFORCE_API_KEY=${CLAWDBOT_ENFORCE_API_KEY:-false}
+      - CLAWDBOT_ENFORCE_API_KEY=${CLAWDBOT_ENFORCE_API_KEY:-true}
+      - CLAWDBOT_ENFORCE_ADMIN_TOKEN=${CLAWDBOT_ENFORCE_ADMIN_TOKEN:-true}
+      - CLAWDBOT_ENFORCE_UI_TOKEN=${CLAWDBOT_ENFORCE_UI_TOKEN:-true}
       - REDIS_PASSWORD=${REDIS_PASSWORD:-changeme_please_change}
       - LIMITER_STORAGE_URI=redis://:${REDIS_PASSWORD:-changeme_please_change}@redis:6379/0
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-changeme_please_change}@redis:6379/0
+      - ELASTIC_URL=http://elasticsearch:9200
+      - VAULT_ADDR=http://vault:8200
+      - VAULT_TOKEN=devroot
+      # Optional: Enforce image signature at container runtime
+      # - CLAWDBOT_ENFORCE_IMAGE_SIGNATURE=${CLAWDBOT_ENFORCE_IMAGE_SIGNATURE:-false}
+      # - IMAGE_REF=${IMAGE_REF:-ghcr.io/your/repo/dig-one-api:ci}
     # Persistent mounts: secrets and Tor hidden-service data
     volumes:
       - ./secrets:/run/secrets
@@ -44,6 +70,8 @@ services:
       # Optionally place a known_hosts file at ./secrets/known_hosts to enable host-key verification.
       # Example: ./secrets/known_hosts:/run/secrets/known_hosts:ro
       - ./data/logs:/var/log
+    security_opt:
+      - seccomp:/run/secrets/seccomp_profile.json
     # Notes:
     # - If no key exists at ./secrets/clawdbot_key, the container will generate one at startup
     # - The hidden service directory is persisted to ./data/tor_hidden_service so the onion address survives restarts
@@ -179,3 +207,155 @@ services:
       - /var/log:/var/log:ro
     depends_on:
       - logstash
+
+  dig-one-agent:
+    build:
+      context: .
+      dockerfile: defense/Dockerfile
+    container_name: dig-one-agent
+    ports:
+      - "5001:5001"
+    environment:
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-changeme_please_change}@redis:6379/0
+      - CLAWDBOT_ADMIN_TOKEN=${CLAWDBOT_ADMIN_TOKEN:-changeme_admin}
+      - ELASTIC_URL=http://elasticsearch:9200
+      - DEFENSE_INDEX=defense_recommendations
+    depends_on:
+      - redis
+      - elasticsearch
+    volumes:
+      - ./data/logs:/var/log
+
+  falco:
+    image: falcosecurity/falco:latest
+    container_name: dig-one-falco
+    privileged: true
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock:ro
+      - /dev:/host/dev:ro
+      - /proc:/host/proc:ro
+      - /boot:/host/boot:ro
+      - /lib/modules:/host/lib/modules:ro
+      - ./falco/local_rules.yaml:/etc/falco/rules.d/local_rules.yaml:ro
+    environment:
+      - FALCO_DRIVER=userspace
+      - FALCO_WEBHOOK_URL=http://dig-one-agent:5001/defense/webhook
+    depends_on:
+      - dig-one-agent
+
+  suricata:
+    image: oisf/suricata:latest
+    container_name: dig-one-suricata
+    network_mode: host
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
+    volumes:
+      - ./suricata:/etc/suricata:ro
+      - ./data/suricata:/var/log/suricata
+    restart: unless-stopped
+    depends_on:
+      - logstash
+
+  clamav:
+    image: mkodockx/clamav:alpine
+    container_name: dig-one-clamav
+    volumes:
+      - ./data:/scan:rw
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL","clamscan -V >/dev/null 2>&1 || exit 1"]
+      interval: 1h
+      timeout: 30s
+      retries: 2
+
+  metatron-ollama:
+    build:
+      context: ./metatron
+      dockerfile: Dockerfile.model
+    container_name: metatron-ollama
+    environment:
+      - METATRON_OLLAMA_MODEL_PORT=5002
+    restart: unless-stopped
+    # No published ports: kept internal and not exposed to host to reduce exposure
+
+  metatron-ollama-adapter:
+    build:
+      context: ./metatron
+      dockerfile: Dockerfile.adapter
+    container_name: metatron-ollama-adapter
+    environment:
+      - METATRON_OLLAMA_OFFLINE=true
+      - METATRON_OLLAMA_NAME=LocalOllama
+      - METATRON_OLLAMA_URL=http://metatron-ollama:5002/predict
+      - METATRON_ADAPTER_PORT=5010
+    ports:
+      - "127.0.0.1:5010:5010" # bind to localhost only
+    restart: unless-stopped
+
+  metatron-guardian:
+    build:
+      context: ./metatron
+      dockerfile: Dockerfile.guardian
+    container_name: metatron-guardian
+    environment:
+      - METATRON_GUARD_PORT=5011
+      - METATRON_GOLDEN_DIR=/opt/golden
+    volumes:
+      - ./image-builder/out/golden:/opt/golden:ro
+    restart: unless-stopped
+
+  metatron-ollama:
+    build:
+      context: ./metatron
+      dockerfile: Dockerfile
+    container_name: metatron-ollama
+    environment:
+      - OLLAMA_LISTEN=127.0.0.1
+      - OLLAMA_PORT=5002
+    networks:
+      - metatron_internal
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL","curl -fsS http://127.0.0.1:5002/predict -d '{\"prompt\":\"ping\"}' -H 'Content-Type: application/json' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  metatron-adapter:
+    build:
+      context: ./metatron
+      dockerfile: Dockerfile
+    container_name: metatron-adapter
+    command: ["python3","/opt/metatron/ollama_adapter.py"]
+    environment:
+      - METATRON_OLLAMA_URL=http://metatron-ollama:5002/predict
+      - METATRON_OLLAMA_NAME=LocalOllama
+      - METATRON_ADAPTER_PORT=5010
+    networks:
+      - metatron_internal
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL","curl -fsS http://127.0.0.1:5010/metatron/ollama/query -d '{\"prompt\":\"ping\",\"mode\":\"analysis\"}' -H 'Content-Type: application/json' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  metatron-guardian:
+    build:
+      context: ./metatron
+      dockerfile: Dockerfile
+    container_name: metatron-guardian
+    command: ["python3","/opt/metatron/guardian.py"]
+    networks:
+      - metatron_internal
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL","curl -fsS http://127.0.0.1:5011/guardian/status || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  metatron_internal:
+    internal: true

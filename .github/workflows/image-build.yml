@@ -1,0 +1,24 @@
+name: Build ISO (manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-iso:
+    name: Build ISO (self-hosted QEMU)
+    runs-on: [self-hosted, qemu]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build qemu-utils squashfs-tools genisoimage
+      - name: Create repo snapshot
+        run: make snapshot
+      - name: Build ISO
+        run: make build-iso
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: luciferos-iso
+          path: image-builder/out/*.iso

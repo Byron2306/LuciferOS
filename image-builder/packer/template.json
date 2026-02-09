@@ -1,0 +1,35 @@
+{
+  "variables": {
+    "iso_url": "https://cdimage.kali.org/kali-2025.4/kali-linux-2025.4-live-amd64.iso",
+    "iso_checksum": "",
+    "ssh_username": "vagrant"
+  },
+  "builders": [
+    {
+      "type": "qemu",
+      "name": "kali-qemu",
+      "iso_url": "{{user `iso_url`}}",
+      "iso_checksum": "{{user `iso_checksum`}}",
+      "output_directory": "builds/kali-qemu",
+      "format": "qcow2",
+      "accelerator": "kvm",
+      "headless": true,
+      "shutdown_command": "echo 'packer' | sudo -S shutdown -P now",
+      "disk_size": 10240,
+      "memory": 2048,
+      "cpus": 2
+    }
+  ],
+  "provisioners": [
+    {
+      "type": "shell",
+      "inline": [
+        "echo 'Running post-install provisioner'",
+        "sudo apt-get update -y || true",
+        "sudo apt-get install -y --no-install-recommends git curl python3 python3-pip || true",
+        "# Extract embedded repo snapshot if present and run provision script (safe, idempotent)",
+        "if [ -f /tmp/repo.tar.gz ]; then sudo mkdir -p /opt/luciferos && sudo tar -xzf /tmp/repo.tar.gz -C /opt/luciferos || true; fi"
+      ]
+    }
+  ]
+}

@@ -43,9 +43,38 @@ test:
 integration-test:
 	./scripts/integration_test.sh
 
+defense-integration-test:
+	./scripts/defense_integration_test.sh
+
+defense-scan-test:
+	./scripts/test_scan.sh
+
+defense-up:
+	# Start the minimal defense stack (agent + falco). Suricata requires host networking and may need additional privileges.
+	docker compose up -d dig-one-agent falco
+
+verify-image:
+	# Verify the image is signed (keyless cosign) and has no HIGH/CRITICAL vulns
+	# Usage: make verify-image IMAGE=ghcr.io/owner/repo/dig-one-api:ci
+	./scripts/verify_image_signing.sh ${IMAGE}
+
 vault-init:
 	# Initialize Vault with values from .env (requires VAULT_ADDR and VAULT_TOKEN)
 	VAULT_ADDR=${VAULT_ADDR:-http://127.0.0.1:8200} VAULT_TOKEN=${VAULT_TOKEN:-devroot} ./scripts/vault_init.sh
 
 check:
 	./scripts/check_local.sh
+
+.PHONY: build-iso snapshot
+
+snapshot:
+	@echo "Creating repo snapshot..."
+	./image-builder/scripts/create_repo_snapshot.sh
+
+build-iso: snapshot
+	@echo "Building ISO (requires live-build and qemu)..."
+	./image-builder/scripts/build_iso.sh
+
+build-iso-docker: snapshot
+	@echo "Building ISO inside an Ubuntu docker image (no host deps required)..."
+	./image-builder/scripts/build_in_docker.sh

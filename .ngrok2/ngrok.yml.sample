@@ -1,0 +1,12 @@
+authtoken: <YOUR_NGROK_AUTH_TOKEN>
+region: us
+tunnels:
+  metatron_ui:
+    proto: http
+    addr: 5000
+  metatron_agent:
+    proto: http
+    addr: 5001
+  metatron_adapter:
+    proto: http
+    addr: 5010

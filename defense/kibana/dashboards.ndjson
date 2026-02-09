@@ -1,0 +1,1 @@
+{ "type": "dashboard", "id": "openclaw-defense-dashboard", "attributes": { "title": "OpenClaw Defense Dashboard", "description": "Baseline defense events and recommendations", "panelsJSON": "[]" }, "references": [] }

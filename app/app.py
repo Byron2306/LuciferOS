@@ -41,6 +41,12 @@ def index():
     return send_from_directory('static', 'chat.html')
 
 
+@app.route('/admin/metatron')
+def metatron_admin():
+    # standalone Metatron admin UI
+    return send_from_directory('static', 'metatron_admin.html')
+
+
 @app.route('/status')
 def status():
     return jsonify(status="ok")
@@ -271,15 +277,28 @@ def _run_clawdbot_remote(remote_cmd):
 # --- Authentication helpers ---
 
 def _check_admin_token(req):
-    token = os.environ.get('CLAWDBOT_ADMIN_TOKEN')
-    if not token:
-        return False
+    # In local development, default to 'changeme_admin' if the env var isn't set
+    token = os.environ.get('CLAWDBOT_ADMIN_TOKEN', 'changeme_admin')
+    # In production enforce that the admin token is not the default
+    if os.environ.get('CLAWDBOT_ENFORCE_ADMIN_TOKEN', 'false').lower() in ('1','true','yes'):
+        if token == 'changeme_admin':
+            return False  # or raise error, but for now return False
     req_token = req.headers.get('X-Admin-Token') or req.args.get('admin_token')
-    return req_token == token
+    if req_token == token:
+        return True
+    # Support Authorization: Bearer <token> header for convenience in the UI
+    auth = req.headers.get('Authorization', '')
+    if auth.startswith('Bearer '):
+        return auth.split(' ',1)[1].strip() == token
+    return False
 
 
 def _ui_authenticated(req):
     ui_token = os.environ.get('CLAWDBOT_UI_TOKEN')
+    # In production enforce UI token if CLAWDBOT_ENFORCE_UI_TOKEN is true
+    enforce_ui = os.environ.get('CLAWDBOT_ENFORCE_UI_TOKEN', 'false').lower() in ('1','true','yes')
+    if enforce_ui and not ui_token:
+        return False
     if not ui_token:
         return True
     # check cookie or header
@@ -497,6 +516,151 @@ def api_chat():
         return jsonify(error=result[1]), 500
 
     return jsonify(code=result.returncode, stdout=result.stdout, stderr=result.stderr)
+
+
+# --- Defense proxy endpoints (UI -> agent) ---
+@app.route('/defense/proxy/recommendations', methods=['GET'])
+@limiter.limit("30 per minute")
+def defense_proxy_recommendations():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        resp = requests.get(f'{agent_url}/defense/recommendations', timeout=10)
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+
+@app.route('/defense/proxy/approve', methods=['POST'])
+@limiter.limit("10 per minute")
+def defense_proxy_approve():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        auth = request.headers.get('Authorization','')
+        data = request.get_json(silent=True) or {}
+        headers = {'Authorization': auth, 'Content-Type': 'application/json'}
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        resp = requests.post(f'{agent_url}/defense/approve', json=data, headers=headers, timeout=10)
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+
+
+@app.route('/defense/proxy/scan', methods=['POST'])
+@limiter.limit("10 per minute")
+def defense_proxy_scan():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        data = request.get_json(silent=True) or {}
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        resp = requests.post(f'{agent_url}/defense/scan', json=data, headers={'Authorization': request.headers.get('Authorization',''), 'Content-Type': 'application/json'}, timeout=30)
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+
+
+@app.route('/defense/proxy/scan_exec', methods=['POST'])
+@limiter.limit("10 per minute")
+def defense_proxy_scan_exec():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        data = request.get_json(silent=True) or {}
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        resp = requests.post(f'{agent_url}/defense/scan_exec', json=data, headers={'Authorization': request.headers.get('Authorization',''), 'Content-Type': 'application/json'}, timeout=60)
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+
+
+@app.route('/defense/proxy/reject', methods=['POST'])
+@limiter.limit("10 per minute")
+def defense_proxy_reject():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        auth = request.headers.get('Authorization','')
+        data = request.get_json(silent=True) or {}
+        headers = {'Authorization': auth, 'Content-Type': 'application/json'}
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        resp = requests.post(f'{agent_url}/defense/reject', json=data, headers=headers, timeout=10)
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+
+
+@app.route('/defense/proxy/audit', methods=['GET'])
+@limiter.limit("30 per minute")
+def defense_proxy_audit():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        resp = requests.get(f'{agent_url}/defense/audit', timeout=10, headers={'Authorization': request.headers.get('Authorization','')})
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+
+
+@app.route('/metatron/intel/suggestions', methods=['GET'])
+@limiter.limit("30 per minute")
+def metatron_intel_suggestions():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        resp = requests.get(f'{agent_url}/metatron/intel/suggestions', timeout=10)
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+
+
+@app.route('/metatron/intel/approve', methods=['POST'])
+@limiter.limit("10 per minute")
+def metatron_intel_approve():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        auth = request.headers.get('Authorization','')
+        data = request.get_json(silent=True) or {}
+        headers = {'Authorization': auth, 'Content-Type': 'application/json'}
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        resp = requests.post(f'{agent_url}/metatron/intel/approve', json=data, headers=headers, timeout=10)
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+
+
+@app.route('/metatron/intel/reject', methods=['POST'])
+@limiter.limit("10 per minute")
+def metatron_intel_reject():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        auth = request.headers.get('Authorization','')
+        data = request.get_json(silent=True) or {}
+        headers = {'Authorization': auth, 'Content-Type': 'application/json'}
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        resp = requests.post(f'{agent_url}/metatron/intel/reject', json=data, headers=headers, timeout=10)
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
+
+
+@app.route('/metatron/ollama/proxy', methods=['POST'])
+def metatron_ollama_proxy_ui():
+    if not _check_admin_token(request):
+        return jsonify(error='unauthorized'), 401
+    try:
+        data = request.get_json(silent=True) or {}
+        agent_url = os.getenv('DIG_ONE_AGENT_URL', 'http://127.0.0.1:5001')
+        headers = {'Authorization': request.headers.get('Authorization',''), 'Content-Type': 'application/json'}
+        resp = requests.post(f'{agent_url}/metatron/ollama/proxy', json=data, headers=headers, timeout=10)
+        return Response(resp.content, status=resp.status_code, headers=dict(resp.headers))
+    except Exception as e:
+        return jsonify(error=str(e)), 502
 
 
 if __name__ == '__main__':

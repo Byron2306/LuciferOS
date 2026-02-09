@@ -1,0 +1,34 @@
+name: Golden Snapshot (build & sign)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-and-sign:
+    runs-on: [self-hosted, qemu]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare golden dir
+        run: |
+          mkdir -p image-builder/out/golden/metatron
+          cp metatron/policy.py image-builder/out/golden/metatron/
+          cp metatron/directory.json image-builder/out/golden/metatron/
+      - name: Create tarball
+        run: |
+          cd image-builder/out/golden && tar -czf ../metatron-golden.tar.gz metatron || true
+      - name: Sign tarball (requires secrets.GPG_PRIVATE_KEY)
+        if: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          echo "$GPG_PRIVATE_KEY" > /tmp/gpg.key
+          gpg --batch --import /tmp/gpg.key
+          gpg --batch --yes --passphrase "${GPG_PASSPHRASE:-}" --pinentry-mode loopback --detach-sign -a image-builder/out/metatron-golden.tar.gz
+      - name: Upload golden artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: metatron-golden
+          path: |
+            image-builder/out/metatron-golden.tar.gz
+            image-builder/out/metatron-golden.tar.gz.asc

@@ -26,11 +26,19 @@ jobs:
         uses: anchore/syft-action@v0.15.0
         with:
           image: ghcr.io/${{ github.repository }}/dig-one-api:ci
-      - name: Sign image with cosign
-        if: ${{ secrets.COSIGN_KEY }}
-        env:
-          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+      - name: Sign image with cosign (keyless using OIDC)
         run: |
-          echo "$COSIGN_KEY" > cosign.key
-          cosign sign --key cosign.key ghcr.io/${{ github.repository }}/dig-one-api:ci
-          cosign verify --key cosign.key ghcr.io/${{ github.repository }}/dig-one-api:ci
+          curl -sfL https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64 > /usr/local/bin/cosign && chmod +x /usr/local/bin/cosign
+          # Use OIDC-based keyless signing to avoid storing private keys in GitHub
+          cosign sign --keyless ghcr.io/${{ github.repository }}/dig-one-api:ci
+          cosign verify --keyless ghcr.io/${{ github.repository }}/dig-one-api:ci
+
+      - name: Install verification tools (syft, trivy)
+        run: |
+          curl -sfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin v0.80.0 || true
+          curl -sfL https://github.com/aquasecurity/trivy/releases/latest/download/trivy_0.44.2_Linux-64bit.tar.gz | tar zx -C /usr/local/bin trivy || true
+
+      - name: Verify signature & SBOM policy
+        run: |
+          chmod +x ./scripts/verify_image_signing.sh
+          ./scripts/verify_image_signing.sh ghcr.io/${{ github.repository }}/dig-one-api:ci

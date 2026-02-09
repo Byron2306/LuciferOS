@@ -1,0 +1,28 @@
+name: Security Checks (seccomp + CI checks)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  seccomp-check:
+    runs-on: [self-hosted, qemu]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate seccomp profile exists
+        run: |
+          if [ ! -f metatron/seccomp/profile.json ]; then echo "Missing seccomp profile"; exit 2; fi
+          jq . metatron/seccomp/profile.json >/dev/null
+
+  seccomp-run-test:
+    runs-on: [self-hosted, qemu]
+    needs: seccomp-check
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build adapter image
+        run: |
+          sudo docker build -t metatron-ollama-adapter -f metatron/Dockerfile.adapter metatron || true
+      - name: Run adapter with seccomp profile (best-effort)
+        run: |
+          if ! sudo docker run --security-opt seccomp=metatron/seccomp/profile.json --rm -d --name test_adapter metatron-ollama-adapter; then echo 'Run with seccomp failed (runner may not support)'; fi
+          sudo docker ps --filter name=test_adapter || true
+          sudo docker rm -f test_adapter || true

@@ -21,10 +21,15 @@ jobs:
           docker compose build --pull
           docker compose up -d redis
           docker compose up -d dig-one-api
+          docker compose up -d dig-one-agent || true
       - name: Wait for service
         run: |
           for i in $(seq 1 30); do
-            if curl -sSf http://127.0.0.1:5000/status >/dev/null 2>&1; then echo ready && break; fi
+            if curl -sSf http://127.0.0.1:5000/status >/dev/null 2>&1; then echo api ready && break; fi
+            sleep 2
+          done
+          for i in $(seq 1 30); do
+            if curl -sSf http://127.0.0.1:5001/defense/recommendations >/dev/null 2>&1; then echo agent ready && break; fi
             sleep 2
           done
       - name: Run integration test against containerized stack
@@ -33,6 +38,26 @@ jobs:
           CLAWDBOT_API_KEY: 'changeme'
         run: |
           ./scripts/integration_test.sh || (docker compose logs --no-color dig-one-api && exit 1)
+      - name: Run defense agent smoke test (simulate Falco event)
+        run: |
+          # Post a small Falco-like payload to the agent webhook and ensure a recommendation is created
+          cat > /tmp/falco.json <<'EOF'
+{ "output": "Suspicious shell execution in /tmp (user=root)", "priority": "WARNING" }
+EOF
+          curl -sS -X POST -H "Content-Type: application/json" --data @/tmp/falco.json http://127.0.0.1:5001/defense/webhook
+          sleep 2
+          curl -sS http://127.0.0.1:5001/defense/recommendations | jq . || (docker compose logs --no-color dig-one-agent && exit 1)
+      - name: Defense scan smoke test
+        run: |
+          # Create a test file and call scan_exec against agent
+          python - <<'PY'
+import requests, json, os
+f='/tmp/suspect_scan.sh'
+open(f,'w').write('#!/bin/sh\necho SGVsbG8gV29ybGQ= | base64 -d')
+res = requests.post('http://127.0.0.1:5001/defense/scan_exec', json={'path':f}, headers={'Authorization':'Bearer changeme_admin'})
+print(res.status_code)
+print(res.json())
+PY
       - name: Tear down
         if: always()
         run: |

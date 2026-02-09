@@ -1,0 +1,8 @@
+FROM python:3.11-slim
+WORKDIR /app
+COPY metatron/ollama_model.py ./
+COPY metatron/seccomp/ ./seccomp/
+RUN pip install flask
+EXPOSE 5002
+USER 1000:1000
+CMD ["python", "ollama_model.py"]

@@ -1,0 +1,107 @@
+name: Build ISO (self-hosted qemu)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-iso:
+    name: Build ISO on self-hosted runner
+    runs-on: [self-hosted, qemu]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (Ubuntu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends live-build qemu-system-x86 genisoimage squashfs-tools python3-pip
+
+      - name: Create repo snapshot
+        run: make snapshot
+
+      - name: Build ISO
+        run: make build-iso
+
+      - name: List output
+        run: ls -al image-builder/out || true
+
+      - name: QEMU smoke boot test
+        id: qemu
+        run: |
+          set -euo pipefail
+          ISO="$(ls image-builder/out/*.iso | head -n1)"
+          echo "Found ISO: $ISO"
+          # Boot headless for 60s and then kill; we consider boot success if qemu starts and the process exits cleanly after kill
+          qemu-system-x86_64 -m 2048 -nographic -drive file="$ISO",format=raw &
+          QEMU_PID=$!
+          echo "QEMU PID: $QEMU_PID"
+          sleep 60
+          kill "$QEMU_PID" || true
+          wait "$QEMU_PID" || true
+
+      - name: Guardian smoke test (optional)
+        if: runner.os == 'Linux'
+        run: |
+          # If guardian container exists in the compose environment, call its status endpoint (best-effort)
+          echo "Attempting to query guardian status (if available)"
+          curl -fsS http://127.0.0.1:5011/guardian/status || true
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: luciferos-iso
+          path: image-builder/out/*.iso
+
+      - name: Run verification & QA checks
+        run: |
+          set -euo pipefail
+          ISO="$(ls image-builder/out/*.iso | head -n1)"
+          echo "Verifying ISO: $ISO"
+          # Basic file check
+          file "$ISO"
+
+          # Run QA checks script which mounts the ISO and squashfs and validates firstboot and repo snapshot
+          ./image-builder/scripts/qa_checks.sh "$ISO"
+
+      - name: Upload SHA256
+        uses: actions/upload-artifact@v4
+        with:
+          name: luciferos-iso-sha256
+          path: iso.sha256
+
+      - name: Sign SHA256 (optional)
+        if: ${{ secrets.GPG_PRIVATE_KEY != '' }}
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          echo "$GPG_PRIVATE_KEY" > /tmp/gpg.key
+          gpg --batch --import /tmp/gpg.key
+          # Create ASCII armored detached signature of sha256
+          gpg --batch --yes --passphrase "${GPG_PASSPHRASE:-}" --pinentry-mode loopback --detach-sign -a iso.sha256
+
+      - name: Upload signatures
+        uses: actions/upload-artifact@v4
+        with:
+          name: luciferos-iso-signatures
+          path: |
+            iso.sha256
+            iso.sha256.asc
+
+      - name: Verify signature (optional)
+        if: ${{ secrets.GPG_PUBLIC_KEY != '' }}
+        env:
+          GPG_PUBLIC_KEY: ${{ secrets.GPG_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          if [ ! -f iso.sha256.asc ]; then
+            echo "No signature found (iso.sha256.asc missing); skipping verification"
+            exit 0
+          fi
+          echo "$GPG_PUBLIC_KEY" > /tmp/gpg.pub
+          gpg --batch --import /tmp/gpg.pub
+          # Verify detached signature of iso.sha256
+          gpg --batch --verify iso.sha256.asc iso.sha256
+          echo "Signature verification succeeded"

@@ -1,0 +1,278 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'LuciferOS (Metatron OS) ECS Fargate Deployment'
+
+Parameters:
+  VpcId:
+    Type: String
+    Description: 'VPC ID for deployment'
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: 'List of subnet IDs for ECS tasks'
+  SecurityGroupId:
+    Type: String
+    Description: 'Security group ID for ECS tasks'
+  ResourceGroupArn:
+    Type: String
+    Default: 'arn:aws:resource-groups:eu-north-1:509463546091:group/MetatronOS/0acb9p9kol3uumvuwrwov513ln'
+    Description: 'Resource group ARN for tagging'
+
+Resources:
+  ECSCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: 'MetatronOS-Cluster'
+      Tags:
+        - Key: aws:resource-groups:group
+          Value: !Ref ResourceGroupArn
+
+  ECSTaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: 'MetatronOS-ECSTaskExecutionRole'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Tags:
+        - Key: aws:resource-groups:group
+          Value: !Ref ResourceGroupArn
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: '/ecs/MetatronOS'
+      RetentionInDays: 30
+      Tags:
+        - Key: aws:resource-groups:group
+          Value: !Ref ResourceGroupArn
+
+  RedisTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: 'MetatronOS-Redis'
+      TaskRoleArn: !GetAtt ECSTaskExecutionRole.Arn
+      ExecutionRoleArn: !GetAtt ECSTaskExecutionRole.Arn
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: '256'
+      Memory: '512'
+      ContainerDefinitions:
+        - Name: redis
+          Image: redis:7-alpine
+          Essential: true
+          PortMappings:
+            - ContainerPort: 6379
+              Protocol: tcp
+          Environment:
+            - Name: REDIS_PASSWORD
+              Value: !Ref RedisPassword
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ecs
+
+  ElasticsearchTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: 'MetatronOS-Elasticsearch'
+      TaskRoleArn: !GetAtt ECSTaskExecutionRole.Arn
+      ExecutionRoleArn: !GetAtt ECSTaskExecutionRole.Arn
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: '1024'
+      Memory: '2048'
+      ContainerDefinitions:
+        - Name: elasticsearch
+          Image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+          Essential: true
+          PortMappings:
+            - ContainerPort: 9200
+              Protocol: tcp
+          Environment:
+            - Name: discovery.type
+              Value: single-node
+            - Name: xpack.security.enabled
+              Value: 'false'
+            - Name: 'ES_JAVA_OPTS'
+              Value: '-Xms512m -Xmx512m'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ecs
+
+  VaultTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: 'MetatronOS-Vault'
+      TaskRoleArn: !GetAtt ECSTaskExecutionRole.Arn
+      ExecutionRoleArn: !GetAtt ECSTaskExecutionRole.Arn
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: '512'
+      Memory: '1024'
+      ContainerDefinitions:
+        - Name: vault
+          Image: vault:1.14.3
+          Essential: true
+          PortMappings:
+            - ContainerPort: 8200
+              Protocol: tcp
+          Environment:
+            - Name: VAULT_DEV_ROOT_TOKEN_ID
+              Value: 'devroot'
+            - Name: VAULT_DEV_LISTEN_ADDRESS
+              Value: '0.0.0.0:8200'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ecs
+          LinuxParameters:
+            Capabilities:
+              Add:
+                - IPC_LOCK
+
+  DigOneAPITaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: 'MetatronOS-DigOneAPI'
+      TaskRoleArn: !GetAtt ECSTaskExecutionRole.Arn
+      ExecutionRoleArn: !GetAtt ECSTaskExecutionRole.Arn
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      Cpu: '512'
+      Memory: '1024'
+      ContainerDefinitions:
+        - Name: dig-one-api
+          Image: !Sub '${AWS::AccountId}.dkr.ecr.eu-north-1.amazonaws.com/luciferos/dig-one-api:latest'
+          Essential: true
+          PortMappings:
+            - ContainerPort: 5000
+              Protocol: tcp
+          Environment:
+            - Name: CLAWDBOT_API_KEY
+              Value: !Ref APIKey
+            - Name: CLAWDBOT_ENFORCE_API_KEY
+              Value: 'true'
+            - Name: CLAWDBOT_ENFORCE_ADMIN_TOKEN
+              Value: 'true'
+            - Name: CLAWDBOT_ENFORCE_UI_TOKEN
+              Value: 'true'
+            - Name: REDIS_URL
+              Value: !Sub 'redis://:${RedisPassword}@redis:6379/0'
+            - Name: ELASTIC_URL
+              Value: 'http://elasticsearch:9200'
+            - Name: VAULT_ADDR
+              Value: 'http://vault:8200'
+            - Name: VAULT_TOKEN
+              Value: 'devroot'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ecs
+          SecurityOpt:
+            - 'seccomp:/run/secrets/seccomp_profile.json'
+
+  RedisService:
+    Type: AWS::ECS::Service
+    DependsOn: ECSCluster
+    Properties:
+      ServiceName: 'Redis-Service'
+      Cluster: !Ref ECSCluster
+      TaskDefinition: !Ref RedisTaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref SubnetIds
+          SecurityGroups:
+            - !Ref SecurityGroupId
+          AssignPublicIp: DISABLED
+      Tags:
+        - Key: aws:resource-groups:group
+          Value: !Ref ResourceGroupArn
+
+  ElasticsearchService:
+    Type: AWS::ECS::Service
+    DependsOn: ECSCluster
+    Properties:
+      ServiceName: 'Elasticsearch-Service'
+      Cluster: !Ref ECSCluster
+      TaskDefinition: !Ref ElasticsearchTaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref SubnetIds
+          SecurityGroups:
+            - !Ref SecurityGroupId
+          AssignPublicIp: DISABLED
+      Tags:
+        - Key: aws:resource-groups:group
+          Value: !Ref ResourceGroupArn
+
+  VaultService:
+    Type: AWS::ECS::Service
+    DependsOn: ECSCluster
+    Properties:
+      ServiceName: 'Vault-Service'
+      Cluster: !Ref ECSCluster
+      TaskDefinition: !Ref VaultTaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref SubnetIds
+          SecurityGroups:
+            - !Ref SecurityGroupId
+          AssignPublicIp: DISABLED
+      Tags:
+        - Key: aws:resource-groups:group
+          Value: !Ref ResourceGroupArn
+
+  DigOneAPIService:
+    Type: AWS::ECS::Service
+    DependsOn: 
+      - ECSCluster
+      - RedisService
+      - ElasticsearchService
+      - VaultService
+    Properties:
+      ServiceName: 'DigOneAPI-Service'
+      Cluster: !Ref ECSCluster
+      TaskDefinition: !Ref DigOneAPITaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets: !Ref SubnetIds
+          SecurityGroups:
+            - !Ref SecurityGroupId
+          AssignPublicIp: ENABLED
+      Tags:
+        - Key: aws:resource-groups:group
+          Value: !Ref ResourceGroupArn
+
+Outputs:
+  ClusterName:
+    Description: 'ECS Cluster Name'
+    Value: !Ref ECSCluster
+  ServiceNames:
+    Description: 'ECS Service Names'
+    Value: !Join [', ', [!Ref RedisService, !Ref ElasticsearchService, !Ref VaultService, !Ref DigOneAPIService]]

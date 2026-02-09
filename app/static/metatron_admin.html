@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>METATRON·OS — Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Cinzel:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/metatron.css">
+</head>
+<body>
+  <h2>Metatron Admin Console</h2>
+  <div class="panel">
+    <h3>Model Directory</h3>
+    <div><button id="loadModels">Load Models</button> <button id="refreshDir">Refresh</button></div>
+    <div id="models" style="margin-top:8px"></div>
+  </div>
+
+  <div class="panel">
+    <h3>Add / Update Model</h3>
+    <div><label>Name: <input id="mname" /></label></div>
+    <div><label>Hosting: <input id="mhosting" value="local" /></label></div>
+    <div><label>Tools: <input id="mtools" value="none" /></label></div>
+    <div><label>Autonomous: <select id="maut"><option value="false">false</option><option value="true">true</option></select></label></div>
+    <div style="margin-top:8px"><button id="submitModel">Submit</button></div>
+    <div id="addResult" style="margin-top:8px;color:#444"></div>
+  </div>
+
+  <div class="panel">
+    <h3>Guardian Control</h3>
+    <div><button id="guardStatus">Status</button> <button id="guardRepair">Repair All</button></div>
+    <pre id="guardOut"></pre>
+  </div>
+
+  <script>
+    const loadBtn = document.getElementById('loadModels')
+    const modelsDiv = document.getElementById('models')
+    const submitBtn = document.getElementById('submitModel')
+    const addRes = document.getElementById('addResult')
+
+    async function loadModels(){
+      modelsDiv.textContent = 'Loading...'
+      try{
+        const res = await fetch('/metatron/models')
+        const j = await res.json()
+        modelsDiv.innerHTML = ''
+        Object.keys(j).forEach(k=>{
+          const m = j[k]
+          const el = document.createElement('div')
+          el.className = 'card'
+          el.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div><b>${m.name}</b><div class="subtle">${m.hosting} • tools:${m.features?.tools}</div></div>
+              <div><span class="badge">Risk: ${m.garak_score?.overall ?? 'N/A'}</span></div>
+            </div>
+          `
+          const evalBtn = document.createElement('button')
+          evalBtn.textContent = 'Review'
+          evalBtn.addEventListener('click', async ()=>{
+            const r = await fetch('/metatron/evaluate', {method:'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({name: m.name})})
+            const pj = await r.json()
+            const summary = document.createElement('div')
+            summary.className = 'small'
+            summary.textContent = (pj && pj.summary) ? pj.summary : ('Score: '+(pj.score||'N/A'))
+            const details = document.createElement('pre')
+            details.style.display = 'none'
+            details.textContent = JSON.stringify(pj,null,2)
+            const toggle = document.createElement('button')
+            toggle.className = 'review-btn'
+            toggle.textContent = 'Details'
+            toggle.addEventListener('click', ()=>{ details.style.display = details.style.display === 'none' ? 'block' : 'none' })
+            el.appendChild(summary)
+            el.appendChild(toggle)
+            el.appendChild(details)
+          })
+          el.appendChild(evalBtn)
+          modelsDiv.appendChild(el)
+        })
+      }catch(e){ modelsDiv.textContent = 'Error: '+e.message }
+    }
+
+    loadBtn.addEventListener('click', loadModels)
+
+    submitBtn.addEventListener('click', async ()=>{
+      const name = document.getElementById('mname').value.trim()
+      const hosting = document.getElementById('mhosting').value.trim()
+      const tools = document.getElementById('mtools').value.trim()
+      const autonomous = document.getElementById('maut').value === 'true'
+      if(!name) return addRes.textContent = 'Name required'
+      try{
+        const res = await fetch('/metatron/models', {method:'POST', headers: {'Content-Type':'application/json','Authorization':'Bearer '+document.getElementById('admintoken')?.value}, body: JSON.stringify({name, hosting, features: {tools}, autonomous})})
+        const j = await res.json()
+        if(!res.ok) addRes.textContent = 'Error: '+(j.error||res.statusText)
+        else addRes.textContent = 'Added: '+j.name
+        loadModels()
+      }catch(e){ addRes.textContent = 'Err: '+e.message }
+    })
+
+    document.getElementById('guardStatus').addEventListener('click', async ()=>{
+      try{
+        const r = await fetch('http://127.0.0.1:5011/guardian/status')
+        const j = await r.json()
+        document.getElementById('guardOut').textContent = JSON.stringify(j,null,2)
+      }catch(e){ document.getElementById('guardOut').textContent = 'Error: '+e.message }
+    })
+
+    document.getElementById('guardRepair').addEventListener('click', async ()=>{
+      try{
+        const r = await fetch('http://127.0.0.1:5011/guardian/repair', {method:'POST', headers: {'Authorization':'Bearer '+(document.getElementById('admintoken')?.value||'changeme_admin')}, body: JSON.stringify({path: '/workspaces/LuciferOS/defense/agent.py'})})
+        const j = await r.json()
+        document.getElementById('guardOut').textContent = JSON.stringify(j,null,2)
+      }catch(e){ document.getElementById('guardOut').textContent = 'Error: '+e.message }
+    })
+  </script>
+
+  <p style="margin-top:16px"><a href="/">Back to Chat</a></p>
+</body>
+</html>

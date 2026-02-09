@@ -1,0 +1,7 @@
+{
+  "defaultAction": "SCMP_ACT_ERRNO",
+  "syscalls": [
+    { "names": ["read","write","exit","futex","rt_sigreturn","rt_sigprocmask","rt_sigaction","sigaltstack"], "action": "SCMP_ACT_ALLOW" },
+    { "names": ["open","close","stat","fstat","lstat","poll","lseek","mmap","mprotect","munmap"], "action": "SCMP_ACT_ALLOW" }
+  ]
+}
