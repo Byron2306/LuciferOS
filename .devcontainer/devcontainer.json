@@ -19,7 +19,7 @@
 	"workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
 	"forwardPorts": [5000],
 	"features": {
-		"ghcr.io/devcontainer-config/features/dot-config:3": {}
+		"ghcr.io/devcontainer-config/features/dot-config:4": {}
 	},
 	"customizations": {
 		"vscode": {
